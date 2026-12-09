@@ -4,4 +4,7 @@
     <Project Path="src/DeveloperTools.Desktop/DeveloperTools.Desktop.csproj" />
     <Project Path="src/DeveloperTools.Browser/DeveloperTools.Browser.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DeveloperTools.Tests/DeveloperTools.Tests.csproj" />
+  </Folder>
 </Solution>
