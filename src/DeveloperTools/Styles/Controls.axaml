@@ -322,6 +322,17 @@
         <Setter Property="AllowAutoHide" Value="False" />
     </Style>
 
+    <!-- ============================================================ text selection -->
+    <!-- Fluent paints selected text with the accent (near-black in light, near-white in dark), which hides
+         the text. Use the same light tint as the editors and keep the text colour. -->
+    <Style Selector="TextBox">
+        <Setter Property="SelectionBrush" Value="{DynamicResource Selection}" />
+        <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Fg.Primary}" />
+    </Style>
+    <Style Selector="SelectableTextBlock">
+        <Setter Property="SelectionBrush" Value="{DynamicResource Selection}" />
+    </Style>
+
     <!-- ============================================================ find bar -->
     <Style Selector="TextBox.find">
         <Setter Property="MinHeight" Value="30" />

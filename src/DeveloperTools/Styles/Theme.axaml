@@ -51,7 +51,8 @@
             <SolidColorBrush x:Key="Code.Inline" Color="#F0F0F2" />
             <SolidColorBrush x:Key="Code.InlineFg" Color="#27272A" />
             <SolidColorBrush x:Key="Mark.Bg" Color="#FEF08A" />
-            <SolidColorBrush x:Key="Selection" Color="#4D71717A" />
+            <!-- text selection: a light blue tint that keeps the syntax colours readable -->
+            <SolidColorBrush x:Key="Selection" Color="#4D3B8EEA" />
             <SolidColorBrush x:Key="Editor.CurrentLine" Color="#F7F7F8" />
 
             <!-- code syntax (GitHub light) -->
@@ -120,7 +121,7 @@
             <SolidColorBrush x:Key="Code.Inline" Color="#232326" />
             <SolidColorBrush x:Key="Code.InlineFg" Color="#E4E4E7" />
             <SolidColorBrush x:Key="Mark.Bg" Color="#4A3F0C" />
-            <SolidColorBrush x:Key="Selection" Color="#66A1A1AA" />
+            <SolidColorBrush x:Key="Selection" Color="#5C2F6FB3" />
             <SolidColorBrush x:Key="Editor.CurrentLine" Color="#18181B" />
 
             <!-- code syntax (GitHub dark) -->

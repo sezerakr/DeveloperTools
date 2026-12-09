@@ -99,6 +99,69 @@ public sealed class DiffBackgroundRenderer(DiffPalette palette) : IBackgroundRen
     }
 }
 
+/// <summary>
+/// Pads each row of one side-by-side pane to the width of the same row in the other pane. AvaloniaEdit sizes the
+/// horizontal scroll range from the lines on screen, so without this the narrower pane stops short and the two
+/// panes drift apart when scrolled sideways.
+/// </summary>
+public sealed class RowWidthPadding : VisualLineElementGenerator
+{
+    /// <summary>Columns to add at the end of each document line (0-based index).</summary>
+    public int[] Columns { get; set; } = [];
+
+    /// <summary>Columns each line of <paramref name="own"/> needs to be as wide as the same line of <paramref name="other"/>.</summary>
+    public static int[] Compute(string own, string other, int tabSize)
+    {
+        var a = Widths(own, tabSize);
+        var b = Widths(other, tabSize);
+        var pad = new int[a.Length];
+        for (var i = 0; i < a.Length && i < b.Length; i++)
+            pad[i] = Math.Max(0, b[i] - a[i]);
+        return pad;
+    }
+
+    private static int[] Widths(string text, int tabSize)
+    {
+        var widths = new List<int>();
+        var column = 0;
+        foreach (var c in text)
+        {
+            if (c == '\n')
+            {
+                widths.Add(column);
+                column = 0;
+            }
+            else if (c == '\t')
+                column += tabSize - column % tabSize;
+            else if (c != '\r' && !char.IsLowSurrogate(c))
+                column++;
+        }
+        widths.Add(column);
+        return widths.ToArray();
+    }
+
+    public override int GetFirstInterestedOffset(int startOffset)
+    {
+        var document = CurrentContext.Document;
+        if (startOffset > document.TextLength)
+            return -1;
+        var line = document.GetLineByOffset(startOffset);
+        if (line.LineNumber != CurrentContext.VisualLine.FirstDocumentLine.LineNumber)
+            return -1;
+        var index = line.LineNumber - 1;
+        return index < Columns.Length && Columns[index] > 0 ? line.EndOffset : -1;
+    }
+
+    public override VisualLineElement? ConstructElement(int offset)
+    {
+        var index = CurrentContext.Document.GetLineByOffset(offset).LineNumber - 1;
+        if (index >= Columns.Length || Columns[index] <= 0)
+            return null;
+        var width = Columns[index] * CurrentContext.TextView.WideSpaceWidth;
+        return new InlineObjectElement(0, new Border { Width = width, Height = 1, IsHitTestVisible = false });
+    }
+}
+
 /// <summary>Muted, italic text for fold rows.</summary>
 public sealed class FoldColorizer(DiffPalette palette) : DocumentColorizingTransformer
 {

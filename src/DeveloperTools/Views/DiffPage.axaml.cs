@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
@@ -33,6 +34,7 @@ public partial class DiffPage : UserControl
         public readonly DiffBackgroundRenderer Background;
         public readonly FoldColorizer Folds;
         public readonly DiffMargin Margin;
+        public readonly RowWidthPadding Padding = new();
         public DiffDocument? Doc;
 
         public ResultView(TextEditor editor, DiffPalette palette, bool twoColumns)
@@ -48,6 +50,7 @@ public partial class DiffPage : UserControl
             editor.TextArea.LeftMargins.Insert(0, Margin);
             editor.TextArea.TextView.BackgroundRenderers.Add(Background);
             editor.TextArea.TextView.LineTransformers.Add(Folds);
+            editor.TextArea.TextView.ElementGenerators.Add(Padding);
             editor.Document = new TextDocument();
         }
 
@@ -99,6 +102,9 @@ public partial class DiffPage : UserControl
         // Side-by-side scrolls together (vertically and horizontally).
         LeftView.TextArea.TextView.ScrollOffsetChanged += (_, _) => Sync(LeftView, RightView);
         RightView.TextArea.TextView.ScrollOffsetChanged += (_, _) => Sync(RightView, LeftView);
+        // So do the two editors, following the one being scrolled or typed in.
+        LeftEditor.TextArea.TextView.ScrollOffsetChanged += (_, _) => SyncEditors(LeftEditor, RightEditor);
+        RightEditor.TextArea.TextView.ScrollOffsetChanged += (_, _) => SyncEditors(RightEditor, LeftEditor);
         InlineView.TextArea.TextView.ScrollOffsetChanged += (_, _) => UpdateViewport();
         LeftView.TextArea.TextView.SizeChanged += (_, _) => UpdateViewport();
         InlineView.TextArea.TextView.SizeChanged += (_, _) => UpdateViewport();
@@ -254,6 +260,11 @@ public partial class DiffPage : UserControl
         _left.Show(_vm.LeftResult);
         _right.Show(_vm.RightResult);
         _inline.Show(_vm.InlineResult);
+        // Give both panes the same width on every row, so they scroll sideways together.
+        _left.Padding.Columns = RowWidthPadding.Compute(_vm.LeftResult.Text, _vm.RightResult.Text, LeftView.Options.IndentationSize);
+        _right.Padding.Columns = RowWidthPadding.Compute(_vm.RightResult.Text, _vm.LeftResult.Text, RightView.Options.IndentationSize);
+        LeftView.TextArea.TextView.Redraw();
+        RightView.TextArea.TextView.Redraw();
         SideOverview.SetLines(_vm.LeftResult.Lines, _vm.RightResult.Lines);
         InlineOverview.SetLines(_vm.InlineResult.Lines);
         Dispatcher.UIThread.Post(UpdateViewport, DispatcherPriority.Background);
@@ -280,7 +291,7 @@ public partial class DiffPage : UserControl
             var textView = editor.TextArea.TextView;
             textView.EnsureVisualLines();
             var top = textView.GetVisualTopByDocumentLine(Math.Clamp(line + 1, 1, Math.Max(1, editor.Document.LineCount)));
-            editor.ScrollToVerticalOffset(Math.Max(0, top - textView.Bounds.Height / 3));
+            ScrollTo(editor, editor.HorizontalOffset, Math.Max(0, top - textView.Bounds.Height / 3));
         }, DispatcherPriority.Background);
     }
 
@@ -291,8 +302,7 @@ public partial class DiffPage : UserControl
         _syncing = true;
         try
         {
-            to.ScrollToVerticalOffset(from.VerticalOffset);
-            to.ScrollToHorizontalOffset(from.HorizontalOffset);
+            ScrollTo(to, from.HorizontalOffset, from.VerticalOffset);
         }
         finally
         {
@@ -300,6 +310,19 @@ public partial class DiffPage : UserControl
         }
 
         UpdateViewport();
+    }
+
+    /// <summary>
+    /// Scrolls the other editor to the same spot. Only the editor the user is working in leads: the other one
+    /// may stop short (fewer or narrower lines), and its own scroll event must not pull the leader back.
+    /// </summary>
+    private void SyncEditors(TextEditor from, TextEditor to)
+    {
+        if (_syncing || !IsActive(from) || IsActive(to) && !from.IsPointerOver)
+            return;
+        Sync(from, to);
+
+        static bool IsActive(TextEditor editor) => editor.IsPointerOver || editor.TextArea.IsKeyboardFocusWithin;
     }
 
     private void UpdateViewport()
@@ -320,10 +343,25 @@ public partial class DiffPage : UserControl
         Set(InlineView, InlineOverview);
     }
 
+    /// <summary>
+    /// Scrolls an editor through its scroll viewer: TextEditor.ScrollToVerticalOffset/ScrollToHorizontalOffset
+    /// leave the view where it is in this AvaloniaEdit version.
+    /// </summary>
+    private static void ScrollTo(TextEditor editor, double x, double y)
+    {
+        if (editor.FindDescendantOfType<ScrollViewer>() is { } viewer)
+        {
+            viewer.Offset = new Vector(x, y);
+            return;
+        }
+        editor.ScrollToHorizontalOffset(x);
+        editor.ScrollToVerticalOffset(y);
+    }
+
     private static void ScrollToFraction(TextEditor editor, double fraction)
     {
         var textView = editor.TextArea.TextView;
-        editor.ScrollToVerticalOffset(Math.Max(0, fraction * textView.DocumentHeight - textView.Bounds.Height / 2));
+        ScrollTo(editor, editor.HorizontalOffset, Math.Max(0, fraction * textView.DocumentHeight - textView.Bounds.Height / 2));
     }
 
     /// <summary>Opens the edit view at the source line under the pointer.</summary>
