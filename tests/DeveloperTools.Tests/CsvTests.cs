@@ -130,4 +130,28 @@ public class CsvTests
         Assert.True(t.Truncated);
         Assert.False(P("a\nb\n").Truncated);
     }
+
+    [Theory]
+    [InlineData("a", 0)]
+    [InlineData("a\n", 0)]
+    [InlineData("a,b", 0)]
+    [InlineData("a,b\n", 0)]
+    [InlineData("a\nb", 0)]
+    [InlineData("a", -1)]
+    [InlineData("a,b\n", -1)]
+    [InlineData("", -1)]
+    [InlineData("", 0)]
+    public void AddRow_always_adds_exactly_one_record(string text, int afterRow)
+    {
+        var t = P(text);
+        var edit = CsvEdits.AddRow(text, t, afterRow, "\n");
+        Assert.Equal(t.Records.Count + 1, P(Apply(text, edit)).Records.Count);
+    }
+
+    [Fact]
+    public void SetCell_on_quoted_cell_drops_quotes_when_not_needed()
+    {
+        var text = "\"x\",y";
+        Assert.Equal("z,y", Apply(text, CsvEdits.SetCell(text, P(text), 0, 0, "z")));
+    }
 }

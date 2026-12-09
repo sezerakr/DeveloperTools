@@ -154,12 +154,13 @@ public static class CsvEdits
     public static TextEdit AddRow(string text, CsvTable t, int afterRow, string lineEnding)
     {
         var blank = new string(t.Delimiter, Math.Max(0, t.ColumnCount - 1));
-        if (t.Records.Count == 0) return new TextEdit(0, 0, blank);
+        if (t.Records.Count == 0) return new TextEdit(0, 0, lineEnding);
         if (afterRow < 0) return new TextEdit(0, 0, blank + lineEnding);
         var r = t.Records[afterRow];
         var end = r.Start + r.Length;
         var br = CsvReader.BreakLength(text, end);
-        return br == 0 ? new TextEdit(end, 0, lineEnding + blank) : new TextEdit(end + br, 0, blank + lineEnding);
+        // A blank single-column row is an empty line, so after an unterminated last record it needs its own break to exist.
+        return br == 0 ? new TextEdit(end, 0, blank.Length == 0 ? lineEnding + lineEnding : lineEnding + blank) : new TextEdit(end + br, 0, blank + lineEnding);
     }
 
     public static TextEdit DeleteRow(string text, CsvTable t, int row)
