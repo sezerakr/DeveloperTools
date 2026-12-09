@@ -41,13 +41,24 @@ public static class TextFileCodec
         return rest.IndexOf((byte)0) >= 0;
     }
 
+    /// <summary>Never throws. <see cref="TextFormat.ReadOnly"/> is set whenever the result would not round-trip byte-exact.</summary>
     public static DecodedText Decode(byte[] bytes, int? legacyCodePage = null)
     {
         var skip = BomLength(bytes, out var bom);
         if (bom != null)
         {
-            var text = bom.GetString(bytes, skip, bytes.Length - skip);
-            return new DecodedText(text, new TextFormat(bom, true, DominantLineEnding(text), false));
+            // Lenient encoding goes into the format; a strict twin detects malformed input.
+            Encoding strict = bom is UTF8Encoding ? Utf8Strict
+                : new UnicodeEncoding(bom.CodePage == 1201, false, throwOnInvalidBytes: true);
+            string text;
+            var readOnly = false;
+            try { text = strict.GetString(bytes, skip, bytes.Length - skip); }
+            catch (Exception)
+            {
+                text = bom.GetString(bytes, skip, bytes.Length - skip);
+                readOnly = true;
+            }
+            return new DecodedText(text, new TextFormat(bom, true, DominantLineEnding(text), readOnly));
         }
 
         try
@@ -57,8 +68,6 @@ public static class TextFileCodec
         }
         catch (DecoderFallbackException) { }
 
-        Encoding legacy;
-        var readOnly = false;
         try
         {
             if (!providerRegistered)
@@ -66,15 +75,18 @@ public static class TextFileCodec
                 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
                 providerRegistered = true;
             }
-            legacy = Encoding.GetEncoding(legacyCodePage ?? CultureInfo.CurrentCulture.TextInfo.ANSICodePage);
+            var cp = legacyCodePage ?? CultureInfo.CurrentCulture.TextInfo.ANSICodePage;
+            if (cp is 0 or 65001) throw new NotSupportedException();
+            var strict = Encoding.GetEncoding(cp, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+            var text = strict.GetString(bytes);
+            var lenient = Encoding.GetEncoding(cp);
+            var format = new TextFormat(lenient, false, DominantLineEnding(text), false);
+            if (Encode(text, format).AsSpan().SequenceEqual(bytes)) return new DecodedText(text, format);
         }
-        catch (Exception)
-        {
-            legacy = Encoding.Latin1;
-            readOnly = true;
-        }
-        var legacyText = legacy.GetString(bytes);
-        return new DecodedText(legacyText, new TextFormat(legacy, false, DominantLineEnding(legacyText), readOnly));
+        catch (Exception) { }
+
+        var latin = Encoding.Latin1.GetString(bytes);
+        return new DecodedText(latin, new TextFormat(Encoding.Latin1, false, DominantLineEnding(latin), true));
     }
 
     public static byte[] Encode(string text, TextFormat format)
