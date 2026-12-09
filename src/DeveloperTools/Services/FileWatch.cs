@@ -20,11 +20,16 @@ public sealed class FileWatch : IDisposable
     private FileSystemWatcher? _file;
     private string? _filePath;
     private string _folderKey = "";
+    private readonly Func<string, bool>? _isTreeRelevant;
 
     /// <param name="treeChanged">Files or folders were added, removed or renamed.</param>
     /// <param name="fileChanged">The watched file was changed, removed or renamed.</param>
-    public FileWatch(Action treeChanged, Action fileChanged)
+    /// <param name="isTreeRelevant">
+    /// Whether an added/removed/renamed path changes what the explorer shows. Null: only folders and markdown files.
+    /// </param>
+    public FileWatch(Action treeChanged, Action fileChanged, Func<string, bool>? isTreeRelevant = null)
     {
+        _isTreeRelevant = isTreeRelevant;
         _treeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _treeTimer.Tick += (_, _) =>
         {
@@ -110,6 +115,13 @@ public sealed class FileWatch : IDisposable
 
     private void OnTreeEvent(string path)
     {
+        if (_isTreeRelevant is not null)
+        {
+            if (_isTreeRelevant(path))
+                Restart(_treeTimer);
+            return;
+        }
+
         // Only folders and markdown files change what the explorer shows. A folder name may contain a dot
         // ("notes.v2"), so existing folders are checked directly; a deleted one is only caught without a dot.
         if (MarkdownTree.IsMarkdown(path) || Path.GetExtension(path).Length == 0 || Directory.Exists(path))

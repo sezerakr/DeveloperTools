@@ -31,6 +31,9 @@ public sealed class AppSettings
     public bool WordWrap { get; set; } = true;
     public bool AutoSave { get; set; }
 
+    // Files tool
+    public List<string> FileFolders { get; set; } = new();
+
     // JSON tool
     /// <summary>Spaces per level; 0 means tabs.</summary>
     public int JsonIndent { get; set; } = 2;

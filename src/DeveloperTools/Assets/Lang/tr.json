@@ -493,5 +493,20 @@
   "Your clipboard looks like Base64 text.": "Panonuzdaki metin Base64'e benziyor.",
   "Your favorite tools": "Favori araçlarınız",
   "Your settings and snippets were kept. Thanks for using DeveloperTools.": "Ayarlarınız ve kayıtlı girdileriniz saklandı. DeveloperTools'u kullandığınız için teşekkürler.",
-  "Your settings and snippets were removed too. Thanks for using DeveloperTools.": "Ayarlarınız ve kayıtlı girdileriniz de kaldırıldı. DeveloperTools'u kullandığınız için teşekkürler."
+  "Your settings and snippets were removed too. Thanks for using DeveloperTools.": "Ayarlarınız ve kayıtlı girdileriniz de kaldırıldı. DeveloperTools'u kullandığınız için teşekkürler.",
+  "Files": "Dosyalar",
+  "Open, view and edit any developer file": "Her türlü geliştirici dosyasını açın, görüntüleyin ve düzenleyin",
+  "Folder not found: {0}": "Klasör bulunamadı: {0}",
+  "All files": "Tüm dosyalar",
+  "Saved {0}": "Kaydedildi: {0}",
+  "Save file as": "Dosyayı farklı kaydet",
+  "Add a folder to the explorer first.": "Önce gezgine bir klasör ekleyin.",
+  "Use Save to store it on your computer.": "Bilgisayarınıza kaydetmek için Kaydet'i kullanın.",
+  "Create in {0}": "Şurada oluştur: {0}",
+  "Create": "Oluştur",
+  "This is a binary file ({0}), so it can't be shown as text.": "Bu bir ikili dosya ({0}), bu yüzden metin olarak gösterilemez.",
+  "Opened read-only: the file's encoding could not be read exactly, so saving could damage it.": "Salt okunur açıldı: dosyanın kodlaması tam olarak okunamadı, kaydetmek dosyaya zarar verebilir.",
+  "Binary file": "İkili dosya",
+  "Plain text": "Düz metin",
+  "{0} is too large to open ({1}). Files up to 20 MB can be opened.": "{0} açılamayacak kadar büyük ({1}). En fazla 20 MB boyutundaki dosyalar açılabilir."
 }
