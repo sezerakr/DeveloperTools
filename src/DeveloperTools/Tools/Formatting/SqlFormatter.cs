@@ -38,7 +38,12 @@ public sealed class SqlFormatter : IFormatter
 
             if (item.IsGo)
             {
-                o.Append(string.Join(' ', item.Tokens.ConvertAll(t => t.Text)));
+                for (var n = 0; n < item.Tokens.Count; n++)
+                {
+                    if (n > 0 && item.Tokens[n].SpaceBefore)
+                        o.Append(" ");
+                    o.Append(item.Tokens[n].Text);
+                }
                 continue;
             }
 
@@ -278,11 +283,11 @@ internal static class SqlSplitter
                     AttachTrailing(ref i);
                     Flush(false);
                     break;
-                case "GO" when caseDepth == 0 && IsGoLine(t, i):
+                case "GO" when caseDepth == 0 && GoLineEnd(t, i) >= 0:
                     Flush(false);
                     cur.IsGo = true;
                     cur.Tokens.Add(tok);
-                    if (i + 1 < t.Count && t[i + 1].NewlinesBefore == 0)
+                    for (var end = GoLineEnd(t, i); i < end;)
                         cur.Tokens.Add(t[++i]);
                     Flush(false);
                     break;
@@ -319,14 +324,20 @@ internal static class SqlSplitter
         return !t[j].IsPunct(';') && !(t[j].Kind == SqlKind.Word && NotBlock.Contains(t[j].Upper));
     }
 
-    /// <summary>A line holding only <c>GO</c> or <c>GO n</c>.</summary>
-    private static bool IsGoLine(List<SqlToken> t, int i)
+    /// <summary>
+    /// Index of the last token of a line holding only <c>GO</c>, an optional repeat count and comments (a block comment
+    /// may run over several lines); -1 when <c>GO</c> is not such a line.
+    /// </summary>
+    private static int GoLineEnd(List<SqlToken> t, int i)
     {
         if (i > 0 && t[i].NewlinesBefore == 0)
-            return false;
-        if (i + 1 >= t.Count || t[i + 1].NewlinesBefore > 0)
-            return true;
-        return char.IsAsciiDigit(t[i + 1].Text[0]) && (i + 2 >= t.Count || t[i + 2].NewlinesBefore > 0);
+            return -1;
+        var j = i + 1;
+        if (j < t.Count && t[j].NewlinesBefore == 0 && t[j].Kind == SqlKind.Word && char.IsAsciiDigit(t[j].Text[0]))
+            j++;
+        while (j < t.Count && t[j].NewlinesBefore == 0 && t[j].IsComment)
+            j++;
+        return j < t.Count && t[j].NewlinesBefore == 0 ? -1 : j - 1;
     }
 }
 

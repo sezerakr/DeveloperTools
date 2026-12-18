@@ -280,4 +280,24 @@ public class SqlFormatterTests
         Assert.Equal("BEGIN\n    CASE x WHEN 1 THEN y := 1;\n    END CASE;\n    WHILE a LOOP b := 1;\n    END WHILE;\nEND",
             F("BEGIN CASE x WHEN 1 THEN y := 1; END CASE; WHILE a LOOP b := 1; END WHILE; END"));
     }
+
+    [Fact]
+    public void Go_lines_may_carry_a_count_and_comments()
+    {
+        Assert.Equal("select\n    1\nGO -- batch\n\nselect\n    2", F("select 1\nGO -- batch\nselect 2"));
+        Assert.Equal("select\n    1\nGO /* x */\n\nselect\n    2", F("select 1\nGO /* x */\nselect 2"));
+        Assert.Equal("select\n    1\nGO 5 -- repeat\n\nselect\n    2", F("select 1\nGO 5 -- repeat\nselect 2"));
+    }
+
+    [Fact]
+    public void Go_with_a_multi_line_block_comment_stays_a_go_line()
+    {
+        var r = new SqlFormatter().Format("select 1\nGO /* a  \n b */\nselect 2", new FormatOptions("    ", "\n"));
+        Assert.True(r.IsOk);
+        Assert.Equal("select\n    1\nGO /* a  \n b */\n\nselect\n    2", r.Text);
+    }
+
+    [Fact]
+    public void Go_followed_by_code_on_the_same_line_is_not_a_go_line() =>
+        Assert.Equal("select\n    1 go\nfrom t", F("select 1 go from t"));
 }
