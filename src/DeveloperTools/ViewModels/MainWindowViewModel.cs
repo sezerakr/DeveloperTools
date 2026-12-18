@@ -283,6 +283,7 @@ public partial class MainWindowViewModel : ObservableObject
             new(Loc.T("Open JSON file"), Loc.T("JSON"), "open json file load", () => { Go(Json); Json.OpenCommand.Execute(null); }, "Ctrl+O"),
 
             new(Loc.T("Files: Open file"), Loc.T("Files"), "files open file load any", () => { Go(Files); Files.OpenExternalCommand.Execute(null); }, "Ctrl+O"),
+            new(Loc.T("Files: Save"), Loc.T("Files"), "files save write file", () => { Go(Files); if (Files.SaveCommand.CanExecute(null)) Files.SaveCommand.Execute(null); }, "Ctrl+S"),
             new(Loc.T("Files: Add folder"), Loc.T("Files"), "files add folder explorer project", () => { Go(Files); Files.AddFolderCommand.Execute(null); }),
 
             new(Loc.T("Compare texts"), Loc.T("Diff"), "compare texts diff run compare", () => { Go(Diff); Diff.CompareCommand.Execute(null); }, "Ctrl+Enter"),

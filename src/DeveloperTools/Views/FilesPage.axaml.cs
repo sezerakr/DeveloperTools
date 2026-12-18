@@ -79,6 +79,7 @@ public partial class FilesPage : UserControl
 
         // Clicking a folder's name folds it (the chevron keeps working on its own).
         ExplorerTree.AddHandler(TappedEvent, OnTreeTapped, RoutingStrategies.Bubble, handledEventsToo: true);
+        ExplorerTree.AddHandler(DoubleTappedEvent, OnTreeDoubleTapped, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(KeyDownEvent, OnPageKeyDown);
 
         var desktop = !AppServices.IsBrowser;
@@ -107,8 +108,6 @@ public partial class FilesPage : UserControl
             _vm.DocumentLoaded += OnDocumentLoaded;
             _vm.Roots.CollectionChanged += OnTreeChanged;
             Watch(_vm.Roots);
-            if (AppServices.IsBrowser)
-                _vm.IsExplorerVisible = false; // no folders in the browser
         }
 
         ApplyExplorer();
@@ -220,7 +219,7 @@ public partial class FilesPage : UserControl
 
     private void ApplyExplorer()
     {
-        var visible = _vm?.IsExplorerVisible ?? true;
+        var visible = (_vm?.IsExplorerVisible ?? true) && !AppServices.IsBrowser; // no folders in the browser
         var column = PageGrid.ColumnDefinitions[0];
         if (!visible && column.Width.Value > 0)
             _explorerWidth = Math.Clamp(column.Width.Value, 180, 480); // remember a user resize
@@ -327,19 +326,51 @@ public partial class FilesPage : UserControl
 
     // ------------------------------------------------------------------ explorer
 
+    /// <summary>The folder toggled by the last click on its row, its state after that click, and when.</summary>
+    private (FileNode? Folder, bool Expanded, long Ticks) _lastToggle;
+
+    /// <summary>One click on a folder's row folds or unfolds it.</summary>
     private void OnTreeTapped(object? sender, TappedEventArgs e)
     {
-        for (var visual = e.Source as Visual; visual is not null && visual != ExplorerTree; visual = visual.GetVisualParent())
+        if (FolderRowAt(e.Source) is not { } folder)
+            return;
+        if (IsSecondClick(folder))
+            return; // the second click of a double-click: the first one already toggled
+        folder.IsExpanded = !folder.IsExpanded;
+        _lastToggle = (folder, folder.IsExpanded, Environment.TickCount64);
+    }
+
+    /// <summary>
+    /// A double-click on a folder's row ends as the first click left it: the tree item's own double-click
+    /// toggle would otherwise fold it straight back.
+    /// </summary>
+    private void OnTreeDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (FolderRowAt(e.Source) is not { } folder || !IsSecondClick(folder))
+            return;
+        folder.IsExpanded = _lastToggle.Expanded;
+        e.Handled = true;
+    }
+
+    private bool IsSecondClick(FileNode folder)
+    {
+        var doubleClick = Application.Current?.PlatformSettings?.GetDoubleTapTime(PointerType.Mouse)
+                          ?? TimeSpan.FromMilliseconds(500);
+        return ReferenceEquals(_lastToggle.Folder, folder)
+               && Environment.TickCount64 - _lastToggle.Ticks <= doubleClick.TotalMilliseconds;
+    }
+
+    /// <summary>The folder whose row (not its chevron) contains the clicked element.</summary>
+    private FileNode? FolderRowAt(object? source)
+    {
+        for (var visual = source as Visual; visual is not null && visual != ExplorerTree; visual = visual.GetVisualParent())
         {
             if (visual is ToggleButton)
-                return; // the chevron folds by itself
+                return null; // the chevron folds by itself
             if (visual is TreeViewItem item)
-            {
-                if (item.DataContext is FileNode { IsDirectory: true, IsMissing: false } folder)
-                    folder.IsExpanded = !folder.IsExpanded;
-                return;
-            }
+                return item.DataContext as FileNode is { IsDirectory: true, IsMissing: false } folder ? folder : null;
         }
+        return null;
     }
 
     private void OnExplorerContextRequested(object? sender, ContextRequestedEventArgs e)

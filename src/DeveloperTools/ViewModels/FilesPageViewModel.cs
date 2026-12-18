@@ -160,8 +160,9 @@ public partial class FilesPageViewModel : PageViewModel
     [ObservableProperty]
     private string _statusText = "";
 
+    /// <summary>The explorer pane is shown (never in the browser, which has no folders).</summary>
     [ObservableProperty]
-    private bool _isExplorerVisible = true;
+    private bool _isExplorerVisible = !AppServices.IsBrowser;
 
     [ObservableProperty]
     private string? _statusMessage;
@@ -343,7 +344,7 @@ public partial class FilesPageViewModel : PageViewModel
     }
 
     [RelayCommand]
-    private void ToggleExplorer() => IsExplorerVisible = !IsExplorerVisible;
+    private void ToggleExplorer() => IsExplorerVisible = !IsExplorerVisible && !AppServices.IsBrowser;
 
     // ---------------------------------------------------------------- opening
 
