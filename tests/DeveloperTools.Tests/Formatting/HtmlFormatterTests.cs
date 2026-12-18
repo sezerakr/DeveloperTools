@@ -39,7 +39,34 @@ public class HtmlFormatterTests
     public void Text_and_tag_never_glued_or_split()
     {
         Assert.Equal("<p>a<b>b</b>c <i>d</i>e</p>", F("<p>a<b>b</b>c <i>d</i>e</p>"));
-        Assert.Equal("<p>\n  one\ntwo <b>x</b>\n  three\n</p>", F("<p>one\ntwo <b>x</b>\n  three</p>"));
+        Assert.Equal("<p>one\n  two <b>x</b>\n  three</p>", F("<p>one\ntwo <b>x</b>\n  three</p>"));
+    }
+
+    [Fact]
+    public void Flow_continuation_lines_reindented_to_child_level()
+    {
+        Assert.Equal("<p>a\n  b</p>", F("<p>a\nb</p>"));
+        Assert.Equal("<div>\n  <p>\n    Some text\n    more\n  </p>\n</div>", F("<div>\n<p>\nSome text\n    more\n</p>\n</div>"));
+        Assert.Equal("<div>\n  <p>x\n    <b>y</b> z</p>\n</div>", F("<div><p>x\n\t\t\t<b>y</b> z</p></div>"));
+    }
+
+    [Fact]
+    public void Flow_lines_inside_pre_and_comments_not_reindented() =>
+        Assert.Equal("<p>a<!-- c\n   d -->e\n  <code>x</code></p>", F("<p>a<!-- c\n   d -->e\n<code>x</code></p>"));
+
+    [Fact]
+    public void Document_without_closing_body_and_html_formats()
+    {
+        Assert.Equal("<html>\n  <head>\n    <title>x</title>\n  <body>\n    <p>a", F("<html><head><title>x</title><body><p>a"));
+        Assert.Equal("<html>\n  <head>\n    <title>x</title>\n  </head>\n  <body>\n    <p>a\n  </body>\n</html>",
+            F("<html><head><title>x</title></head><body><p>a</body></html>"));
+    }
+
+    [Fact]
+    public void Paragraph_closed_by_block_start()
+    {
+        Assert.Equal("<p>a\n<div>b</div>", F("<p>a<div>b</div>"));
+        Assert.Equal("<table>\n  <caption>c\n  <colgroup>\n    <col>\n  <tr>\n    <td>1\n</table>", F("<table><caption>c<colgroup><col><tr><td>1</table>"));
     }
 
     [Fact]

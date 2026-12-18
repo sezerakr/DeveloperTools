@@ -32,7 +32,10 @@ internal static class MarkupLexer
         ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"];
 
     private static readonly HashSet<string> OptionalClose =
-        ["li", "p", "td", "th", "tr", "option", "dt", "dd", "thead", "tbody", "tfoot"];
+        [
+            "li", "p", "td", "th", "tr", "option", "dt", "dd", "thead", "tbody", "tfoot", "html", "head", "body",
+            "colgroup", "caption", "optgroup", "rt", "rp"
+        ];
 
     private static readonly HashSet<string> ParagraphClosers =
     [
@@ -333,6 +336,11 @@ internal static class MarkupLexer
         "tr" => incoming is "tr" or "tbody" or "thead" or "tfoot",
         "thead" or "tbody" or "tfoot" => incoming is "thead" or "tbody" or "tfoot",
         "option" => incoming is "option" or "optgroup",
+        "optgroup" => incoming == "optgroup",
+        "rt" or "rp" => incoming is "rt" or "rp",
+        "colgroup" => incoming != "col" && incoming != "template",
+        "caption" => incoming is "colgroup" or "thead" or "tbody" or "tfoot" or "tr",
+        "head" => incoming is not ("title" or "meta" or "link" or "style" or "script" or "base" or "noscript" or "template"),
         _ => false
     };
 
@@ -428,6 +436,29 @@ internal sealed class MarkupWriter(string source, bool[] mask, string unit)
             _sb.Append(text);
         }
         if (verbatim) Verbatim.Add(_line);
+    }
+
+    /// <summary>
+    /// Copies a text flow; every line after the first gets <paramref name="level"/> indent units in place of its own leading
+    /// whitespace, except lines that begin inside masked source (raw text, comments, attribute values).
+    /// </summary>
+    public void CopyFlow(int start, int end, int level)
+    {
+        for (var k = start; k < end; k++)
+        {
+            var c = source[k];
+            _sb.Append(c);
+            if (c != '\n') continue;
+            _line++;
+            if (mask[k])
+            {
+                Verbatim.Add(_line - 1);
+                continue;
+            }
+            while (k + 1 < end && source[k + 1] is ' ' or '\t') k++;
+            if (k + 1 < end && source[k + 1] != '\n')
+                for (var d = 0; d < level; d++) _sb.Append(unit);
+        }
     }
 
     public void Append(string text) => _sb.Append(text);

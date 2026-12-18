@@ -70,7 +70,7 @@ public sealed class HtmlFormatter : IFormatter
                     k = j;
                     if (a >= b) continue;
                     w.NewLine(depth, prevEnd >= 0 && w.NewlinesBetween(prevEnd, a) >= 2);
-                    w.Copy(a, b);
+                    w.CopyFlow(a, b, depth);
                     prevEnd = b;
                     continue;
                 }
@@ -120,9 +120,10 @@ public sealed class HtmlFormatter : IFormatter
             }
 
             var (a, b) = XmlFormatter.Trim(s, first.Start, last!.End);
-            if (allFlow && s.IndexOf('\n', a, b - a) < 0)
+            // A flow that starts on the start tag's line stays there; its later lines sit at the child level.
+            if (allFlow && s.IndexOf('\n', n.OpenEnd, a - n.OpenEnd) < 0)
             {
-                w.Copy(a, b);
+                w.CopyFlow(a, b, depth + 1);
                 if (n.CloseStart >= 0) w.Copy(n.CloseStart, n.End);
                 return;
             }
