@@ -214,6 +214,26 @@ public partial class MarkdownPageViewModel : PageViewModel
         _settings.Save(); // the settings change refreshes the tree
     }
 
+    /// <summary>
+    /// Removes a top folder from the explorer and from Settings → Markdown (nothing is deleted on disk).
+    /// An open document stays open, unsaved edits included.
+    /// </summary>
+    public async Task RemoveFolder(FileNode root)
+    {
+        _settings.Current.MarkdownFolders.RemoveAll(f => string.Equals(f, root.FullPath, StringComparison.OrdinalIgnoreCase));
+        _folderSignature = FolderSignature(); // this page refreshes itself; the settings event must not start a second refresh
+        _settings.Save();
+        await RefreshAsync();
+    }
+
+    [RelayCommand]
+    public void CollapseAll()
+    {
+        foreach (var node in MarkdownTree.Flatten(Roots))
+            if (node.IsDirectory)
+                node.IsExpanded = false;
+    }
+
     // ---------------------------------------------------------------- files outside the folders
 
     /// <summary>

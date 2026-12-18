@@ -50,6 +50,9 @@
                             <Button Classes="btn ghost icon" Command="{Binding RefreshCommand}" ToolTip.Tip="{l:T 'Refresh (F5)'}">
                                 <PathIcon Data="{StaticResource Icon.Refresh}" />
                             </Button>
+                            <Button Classes="btn ghost icon" Command="{Binding CollapseAllCommand}" ToolTip.Tip="{l:T 'Collapse all folders'}">
+                                <PathIcon Data="{StaticResource Icon.CollapseAll}" />
+                            </Button>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -91,6 +94,7 @@
                                 <MenuItem x:Name="MenuOpen" Header="{l:T 'Open'}" Click="OnMenuOpen" />
                                 <MenuItem x:Name="MenuRename" Header="{l:T 'Rename…'}" InputGesture="F2" Click="OnMenuRename" />
                                 <MenuItem x:Name="MenuReveal" Header="{l:T 'Show in Explorer'}" Click="OnMenuReveal" />
+                                <MenuItem x:Name="MenuRemove" Header="{l:T 'Remove from explorer'}" Click="OnMenuRemove" />
                                 <Separator x:Name="MenuSeparator" />
                                 <MenuItem x:Name="MenuDelete" Header="{l:T 'Delete'}" Click="OnMenuDelete" />
                             </ContextMenu>

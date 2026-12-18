@@ -4,12 +4,14 @@ using System.ComponentModel;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using DeveloperTools.Markdown;
 using DeveloperTools.Models;
 using DeveloperTools.ViewModels;
@@ -67,6 +69,10 @@ public partial class MarkdownPage : UserControl
 
         PageGrid.SizeChanged += (_, e) => ApplyResponsive(e.NewSize.Width);
         DocumentArea.SizeChanged += (_, e) => ApplyToolbarDensity(e.NewSize.Width);
+
+        // Clicking a folder's name folds it (the chevron keeps working on its own).
+        ExplorerTree.AddHandler(TappedEvent, OnTreeTapped, RoutingStrategies.Bubble, handledEventsToo: true);
+        ExplorerTree.AddHandler(DoubleTappedEvent, OnTreeDoubleTapped, RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -244,6 +250,7 @@ public partial class MarkdownPage : UserControl
         MenuDelete.IsVisible = isFile;
         MenuSeparator.IsVisible = isFile;
         MenuReveal.IsVisible = desktop;
+        MenuRemove.IsVisible = _menuNode.IsRoot;
         if (!isFile && !desktop)
             e.Handled = true;
     }
@@ -266,10 +273,63 @@ public partial class MarkdownPage : UserControl
             _vm.RevealPath(node.FullPath);
     }
 
+    private async void OnMenuRemove(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not null && _menuNode is { IsRoot: true } root)
+            await _vm.RemoveFolder(root);
+    }
+
     private async void OnMenuDelete(object? sender, RoutedEventArgs e)
     {
         if (_vm is not null && _menuNode is { IsFile: true } node)
             await _vm.DeleteFileAsync(node.FullPath);
+    }
+
+    /// <summary>The folder toggled by the last click on its row, its state after that click, and when.</summary>
+    private (FileNode? Folder, bool Expanded, long Ticks) _lastToggle;
+
+    /// <summary>One click on a folder's row folds or unfolds it.</summary>
+    private void OnTreeTapped(object? sender, TappedEventArgs e)
+    {
+        if (FolderRowAt(e.Source) is not { } folder)
+            return;
+        if (IsSecondClick(folder))
+            return; // the second click of a double-click: the first one already toggled
+        folder.IsExpanded = !folder.IsExpanded;
+        _lastToggle = (folder, folder.IsExpanded, Environment.TickCount64);
+    }
+
+    /// <summary>
+    /// A double-click on a folder's row ends as the first click left it: the tree item's own double-click
+    /// toggle would otherwise fold it straight back.
+    /// </summary>
+    private void OnTreeDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (FolderRowAt(e.Source) is not { } folder || !IsSecondClick(folder))
+            return;
+        folder.IsExpanded = _lastToggle.Expanded;
+        e.Handled = true;
+    }
+
+    private bool IsSecondClick(FileNode folder)
+    {
+        var doubleClick = Application.Current?.PlatformSettings?.GetDoubleTapTime(PointerType.Mouse)
+                          ?? TimeSpan.FromMilliseconds(500);
+        return ReferenceEquals(_lastToggle.Folder, folder)
+               && Environment.TickCount64 - _lastToggle.Ticks <= doubleClick.TotalMilliseconds;
+    }
+
+    /// <summary>The folder whose row (not its chevron) contains the clicked element.</summary>
+    private FileNode? FolderRowAt(object? source)
+    {
+        for (var visual = source as Visual; visual is not null && visual != ExplorerTree; visual = visual.GetVisualParent())
+        {
+            if (visual is ToggleButton)
+                return null; // the chevron folds by itself
+            if (visual is TreeViewItem item)
+                return item.DataContext as FileNode is { IsDirectory: true, IsMissing: false } folder ? folder : null;
+        }
+        return null;
     }
 
     /// <summary>F2 renames the selected file, like in Windows Explorer.</summary>
