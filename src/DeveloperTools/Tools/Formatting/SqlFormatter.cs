@@ -235,6 +235,13 @@ internal static class SqlSplitter
                     caseDepth++;
                     cur.Tokens.Add(tok);
                     break;
+                case "END" when ClosesConstruct(t, i):
+                    // END IF / LOOP / WHILE / REPEAT / CASE close MySQL and PL/SQL constructs that have no BEGIN: no depth effect.
+                    cur.Tokens.Add(tok);
+                    cur.Tokens.Add(t[++i]);
+                    if (t[i].Upper == "CASE" && caseDepth > 0)
+                        caseDepth--;
+                    break;
                 case "END" when caseDepth > 0:
                     caseDepth--;
                     cur.Tokens.Add(tok);
@@ -298,6 +305,10 @@ internal static class SqlSplitter
         Flush(false);
         return items;
     }
+
+    private static bool ClosesConstruct(List<SqlToken> t, int i) =>
+        i + 1 < t.Count && t[i + 1].NewlinesBefore == 0 && t[i + 1].Kind == SqlKind.Word
+        && t[i + 1].Upper is "IF" or "LOOP" or "WHILE" or "REPEAT" or "CASE";
 
     private static bool IsBlockBegin(List<SqlToken> t, int i)
     {

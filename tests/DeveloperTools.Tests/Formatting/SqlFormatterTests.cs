@@ -266,4 +266,18 @@ public class SqlFormatterTests
         var r = new SqlFormatter().Format("select a from t where b = 1 and c = 2", new FormatOptions("\t", "\n"));
         Assert.Equal("select\n\ta\nfrom t\nwhere b = 1\n\tand c = 2", r.Text);
     }
+
+    [Fact]
+    public void Mysql_end_if_does_not_close_the_procedure_block() =>
+        Assert.Equal("CREATE PROCEDURE p() BEGIN\n    IF x THEN SET y = 1;\n    END IF;\nEND",
+            F("CREATE PROCEDURE p() BEGIN IF x THEN SET y = 1; END IF; END"));
+
+    [Fact]
+    public void Plsql_loop_and_case_statements_format()
+    {
+        Assert.Equal("BEGIN\n    LOOP\n    x := x + 1;\n    END LOOP;\nEND;",
+            F("BEGIN\nLOOP\nx := x + 1;\nEND LOOP;\nEND;"));
+        Assert.Equal("BEGIN\n    CASE x WHEN 1 THEN y := 1;\n    END CASE;\n    WHILE a LOOP b := 1;\n    END WHILE;\nEND",
+            F("BEGIN CASE x WHEN 1 THEN y := 1; END CASE; WHILE a LOOP b := 1; END WHILE; END"));
+    }
 }
