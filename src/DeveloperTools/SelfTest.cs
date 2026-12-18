@@ -7,6 +7,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Styling;
+using DeveloperTools.Models;
 using DeveloperTools.Services;
 using DeveloperTools.Tools;
 using DeveloperTools.ViewModels;
@@ -15,7 +16,7 @@ namespace DeveloperTools;
 
 /// <summary>
 /// "DeveloperTools.exe --selftest log.txt": opens every page and exercises each tool in the real build
-/// (used to verify the native AOT build). Saves nothing; the theme change is not persisted.
+/// (used to verify the native AOT build). The Files step writes temp files and deletes them; the theme change is not persisted.
 /// </summary>
 public static class SelfTest
 {
@@ -145,6 +146,86 @@ public static class SelfTest
                 vm.CurrentPage = vm.Settings;
                 await Wait();
                 vm.CurrentPage = vm.Markdown;
+            });
+
+            await Step($"{t}: Files", async () =>
+            {
+                var dir = Directory.CreateTempSubdirectory("dt-selftest-").FullName;
+                var files = vm.Files;
+                try
+                {
+                    vm.CurrentPage = files;
+                    await Wait();
+
+                    // JSONC: every view mode, then one edit through the tree.
+                    var jsonPath = Path.Combine(dir, "settings.jsonc");
+                    await File.WriteAllTextAsync(jsonPath, "{\n  // note\n  \"a\": 1,\n  \"b\": true\n}\n");
+                    Expect(await files.OpenFileAsync(jsonPath), "the JSONC file to open");
+                    foreach (var mode in Enum.GetValues<ViewMode>()) { files.ViewMode = mode; await Wait(150); }
+                    var tree = new JsonTreeEditorViewModel(() => files.Document.Text, files.ApplyEdit);
+                    tree.Refresh();
+                    Expect(tree.FindNode("$.a") is { } a && tree.TryEditValue(a.Span, "2"), "the JSON edit to apply");
+                    Expect(files.Document.Text == "{\n  // note\n  \"a\": 2,\n  \"b\": true\n}\n", "the edited JSONC text, comment kept");
+                    Expect(await files.SaveAsync() && !files.IsDirty, "the JSONC file to save");
+                    Expect(await File.ReadAllTextAsync(jsonPath) == files.Document.Text, "the JSONC file on disk to match");
+
+                    // CSV: every view mode, then one cell edit.
+                    var csvPath = Path.Combine(dir, "data.csv");
+                    await File.WriteAllTextAsync(csvPath, "id,name\r\n1,Ada\r\n2,Bob\r\n");
+                    Expect(await files.OpenFileAsync(csvPath), "the CSV file to open");
+                    foreach (var mode in Enum.GetValues<ViewMode>()) { files.ViewMode = mode; await Wait(150); }
+                    var grid = new CsvTableEditorViewModel(() => files.Document.Text, () => files.CurrentFilePath ?? "", files.ApplyEdit);
+                    grid.Refresh();
+                    Expect(grid.SetCell(2, 1, "Eve"), "the CSV edit to apply");
+                    Expect(files.Document.Text == "id,name\r\n1,Ada\r\n2,Eve\r\n", "the edited CSV text");
+                    Expect(await files.SaveAsync() && !files.IsDirty, "the CSV file to save");
+
+                    // Windows-1254 CSV with ';': editable, and a save changes only the edited cell's bytes.
+                    var trPath = Path.Combine(dir, "kisiler.csv");
+                    var trOriginal = Windows1254().GetBytes("ad;şehir\r\nGül;İzmir\r\nAli;Ankara\r\n");
+                    await File.WriteAllBytesAsync(trPath, trOriginal);
+                    files.LegacyCodePageForTests = 1254;
+                    try { Expect(await files.OpenFileAsync(trPath), "the Windows-1254 CSV to open"); }
+                    finally { files.LegacyCodePageForTests = null; }
+                    Expect(!files.IsReadOnly, "the Windows-1254 CSV to be editable");
+                    Expect(files.Document.Text.Contains("Gül;İzmir"), "the Windows-1254 text to decode");
+                    var trGrid = new CsvTableEditorViewModel(() => files.Document.Text, () => files.CurrentFilePath ?? "", files.ApplyEdit);
+                    trGrid.Refresh();
+                    Expect(trGrid.SetCell(2, 0, "Veli"), "the Windows-1254 CSV edit to apply");
+                    Expect(await files.SaveAsync() && !files.IsDirty, "the Windows-1254 CSV to save");
+                    var trExpected = Windows1254().GetBytes("ad;şehir\r\nGül;İzmir\r\nVeli;Ankara\r\n");
+                    Expect((await File.ReadAllBytesAsync(trPath)).AsSpan().SequenceEqual(trExpected), "the saved Windows-1254 bytes to differ only in the edited cell");
+
+                    // Built-in formatters: one undo step each.
+                    var htmlPath = Path.Combine(dir, "page.html");
+                    await File.WriteAllTextAsync(htmlPath, "<div><p>a</p></div>");
+                    await FormatAndUndo(htmlPath, "<div><p>a</p></div>", "<div>\n  <p>a</p>\n</div>");
+                    var csPath = Path.Combine(dir, "Flat.cs");
+                    const string flat = "class A\n{\nvoid M()\n{\nint x=1;\n}\n}\n";
+                    await File.WriteAllTextAsync(csPath, flat);
+                    await FormatAndUndo(csPath, flat, "class A\n{\n    void M()\n    {\n        int x=1;\n    }\n}\n");
+                }
+                finally
+                {
+                    files.LegacyCodePageForTests = null;
+                    try { Directory.Delete(dir, true); } catch (IOException) { }
+                }
+
+                static System.Text.Encoding Windows1254()
+                {
+                    System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+                    return System.Text.Encoding.GetEncoding(1254);
+                }
+
+                async Task FormatAndUndo(string path, string original, string formatted)
+                {
+                    Expect(await files.OpenFileAsync(path), Path.GetFileName(path) + " to open");
+                    await files.FormatDocumentAsync(forceBuiltIn: true);
+                    Expect(files.Document.Text == formatted, "the formatted text of " + Path.GetFileName(path) + ", got: " + files.Document.Text.Replace("\n", "\\n"));
+                    files.Document.UndoStack.Undo();
+                    Expect(files.Document.Text == original, "one undo to restore " + Path.GetFileName(path));
+                    Expect(await files.SaveAsync() && !files.IsDirty, Path.GetFileName(path) + " to save");
+                }
             });
 
             await Step($"{t}: Palette", async () =>
