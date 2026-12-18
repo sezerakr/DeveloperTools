@@ -170,7 +170,7 @@
                                 <MenuFlyout Placement="BottomEdgeAlignedRight">
                                     <MenuItem Header="{Binding FormatDocumentLabel}" InputGesture="Shift+Alt+F"
                                               Command="{Binding FormatDocumentCommand}"
-                                              ToolTip.Tip="{Binding FormatDocumentTip}" />
+                                              ToolTip.Tip="{Binding FormatDocumentTip}" ToolTip.ShowOnDisabled="True" />
                                     <Separator />
                                     <MenuItem Header="{l:T 'Indentation'}">
                                         <MenuItem Header="{l:T 'Detect from file'}" ToggleType="Radio" GroupName="formatindent"
