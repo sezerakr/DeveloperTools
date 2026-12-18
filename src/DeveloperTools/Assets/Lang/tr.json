@@ -537,5 +537,8 @@
   "Show the image at its actual size": "Görseli gerçek boyutunda göster",
   "Files: Open file": "Dosyalar: Dosya aç",
   "Files: Add folder": "Dosyalar: Klasör ekle",
-  "Files: Save": "Dosyalar: Kaydet"
+  "Files: Save": "Dosyalar: Kaydet",
+  "{0} took longer than {1} seconds and was stopped.": "{0} {1} saniyeden uzun sürdü ve durduruldu.",
+  "{0} couldn't format this file:": "{0} bu dosyayı biçimlendiremedi:",
+  "{0} returned no text for this file.": "{0} bu dosya için hiç metin döndürmedi."
 }
