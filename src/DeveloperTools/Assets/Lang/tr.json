@@ -575,5 +575,14 @@
   "Built-in only folders": "Yalnızca yerleşik biçimlendirici klasörleri",
   "Files in these folders are formatted with the built-in formatter only.": "Bu klasörlerdeki dosyalar yalnızca yerleşik biçimlendiriciyle biçimlendirilir.",
   "No folders here.": "Burada klasör yok.",
-  "Ask again for this folder": "Bu klasör için yeniden sor"
+  "Ask again for this folder": "Bu klasör için yeniden sor",
+  "Add": "Ekle",
+  "Change type": "Türü değiştir",
+  "String": "Metin",
+  "Number": "Sayı",
+  "Boolean": "Mantıksal",
+  "Null": "Boş (null)",
+  "Object": "Nesne",
+  "Array": "Dizi",
+  "… {0} more": "… {0} tane daha"
 }

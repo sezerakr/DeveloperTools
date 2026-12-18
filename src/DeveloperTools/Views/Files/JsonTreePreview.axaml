@@ -1,0 +1,106 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:DeveloperTools.Localization"
+             xmlns:vm="using:DeveloperTools.ViewModels"
+             x:Class="DeveloperTools.Views.Files.JsonTreePreview"
+             x:DataType="vm:JsonTreeEditorViewModel">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.row">
+            <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.name">
+            <Setter Property="Foreground" Value="{DynamicResource Fg.Muted}" />
+        </Style>
+        <Style Selector="TextBlock.name.member">
+            <Setter Property="Foreground" Value="{DynamicResource Syntax.Property}" />
+        </Style>
+        <Style Selector="TextBlock.value">
+            <Setter Property="Foreground" Value="{DynamicResource Fg.Primary}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="MaxWidth" Value="420" />
+        </Style>
+        <Style Selector="TextBlock.value[Tag=string]">
+            <Setter Property="Foreground" Value="{DynamicResource Syntax.String}" />
+        </Style>
+        <Style Selector="TextBlock.value[Tag=number]">
+            <Setter Property="Foreground" Value="{DynamicResource Syntax.Number}" />
+        </Style>
+        <Style Selector="TextBlock.value[Tag=bool]">
+            <Setter Property="Foreground" Value="{DynamicResource Syntax.Keyword}" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="TextBlock.value[Tag=null]">
+            <Setter Property="Foreground" Value="{DynamicResource Syntax.Keyword}" />
+        </Style>
+        <Style Selector="TextBlock.value[Tag=container]">
+            <Setter Property="Foreground" Value="{DynamicResource Fg.Muted}" />
+        </Style>
+        <Style Selector="TextBlock.value[Tag=more]">
+            <Setter Property="Foreground" Value="{DynamicResource Fg.Muted}" />
+        </Style>
+        <Style Selector="TextBox.treeedit">
+            <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="MinWidth" Value="140" />
+            <Setter Property="Padding" Value="6,2" />
+        </Style>
+        <Style Selector="TextBox.treeedit.invalid, TextBox.treeedit.invalid:focus, TextBox.treeedit.invalid:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource Danger}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+        </Style>
+        <Style Selector="TextBox.treeedit.invalid /template/ Border#PART_BorderElement, TextBox.treeedit.invalid:focus /template/ Border#PART_BorderElement, TextBox.treeedit.invalid:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="{DynamicResource Danger}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="12,8" Background="{DynamicResource Danger.Bg}" IsVisible="{Binding HasError}"
+                BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding ErrorSummary}" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button x:Name="GoToErrorButton" Grid.Column="1" Classes="btn ghost xs" Content="{l:T 'Go to error'}" Margin="8,0,0,0" />
+            </Grid>
+        </Border>
+        <TreeView x:Name="Tree" ItemsSource="{Binding Roots}" SelectedItem="{Binding SelectedNode}" Margin="4,6" IsVisible="{Binding !HasError}">
+            <TreeView.Styles>
+                <Style Selector="TreeViewItem" x:DataType="vm:JsonEditNode">
+                    <Setter Property="IsExpanded" Value="{Binding IsExpanded}" />
+                    <Setter Property="MinHeight" Value="26" />
+                </Style>
+            </TreeView.Styles>
+            <TreeView.ContextMenu>
+                <ContextMenu x:Name="Menu">
+                    <MenuItem x:Name="MenuEdit" Header="{l:T 'Edit'}" InputGesture="F2" />
+                    <MenuItem x:Name="MenuAdd" Header="{l:T 'Add'}" />
+                    <MenuItem x:Name="MenuChangeType" Header="{l:T 'Change type'}">
+                        <MenuItem x:Name="TypeString" Header="{l:T 'String'}" />
+                        <MenuItem x:Name="TypeNumber" Header="{l:T 'Number'}" />
+                        <MenuItem x:Name="TypeBool" Header="{l:T 'Boolean'}" />
+                        <MenuItem x:Name="TypeNull" Header="{l:T 'Null'}" />
+                        <MenuItem x:Name="TypeObject" Header="{l:T 'Object'}" />
+                        <MenuItem x:Name="TypeArray" Header="{l:T 'Array'}" />
+                    </MenuItem>
+                    <MenuItem x:Name="MenuDelete" Header="{l:T 'Delete'}" InputGesture="Delete" />
+                </ContextMenu>
+            </TreeView.ContextMenu>
+            <TreeView.ItemTemplate>
+                <TreeDataTemplate DataType="vm:JsonEditNode" ItemsSource="{Binding Children}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Name="KeyText" Classes="row name" Classes.member="{Binding HasMemberName}" Text="{Binding Name}"
+                                   IsVisible="{Binding !IsEditingKey}" />
+                        <TextBox Classes="treeedit" Classes.invalid="{Binding IsInvalid}" Text="{Binding EditBuffer}"
+                                 IsVisible="{Binding IsEditingKey}" />
+                        <TextBlock Name="ValueText" Classes="row value" Tag="{Binding KindName}" Text="{Binding Preview}"
+                                   IsVisible="{Binding !IsEditingValue}" />
+                        <TextBox Classes="treeedit" Classes.invalid="{Binding IsInvalid}" Text="{Binding EditBuffer}"
+                                 IsVisible="{Binding IsEditingValue}" />
+                    </StackPanel>
+                </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+    </DockPanel>
+</UserControl>
