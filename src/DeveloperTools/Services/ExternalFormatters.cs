@@ -62,7 +62,7 @@ public sealed class ExternalFormatters(IProcessRunner runner, ToolEnvironment en
     {
         lock (_gate)
         {
-            if (force || _detected is null) _detected = DetectCoreAsync();
+            if (force || _detected is null) _detected = Task.Run(DetectCoreAsync);
             return _detected;
         }
     }
@@ -111,7 +111,8 @@ public sealed class ExternalFormatters(IProcessRunner runner, ToolEnvironment en
 
         if (PrettierExtensions.Contains(ext) && IsRooted(filePath))
         {
-            var local = FindLocalPrettier(filePath);
+            // File probing can stall on a dead network folder, so keep it off the caller's (UI) thread.
+            var local = await Task.Run(() => FindLocalPrettier(filePath));
             if (local is not null) return local;
         }
 
@@ -208,7 +209,8 @@ public sealed class ExternalFormatters(IProcessRunner runner, ToolEnvironment en
         foreach (var d in env.PathVariable.Split(splitter, StringSplitOptions.RemoveEmptyEntries))
         {
             var dir = d.Trim().Trim('"');
-            if (dir.Length > 0 && !dirs.Contains(dir)) dirs.Add(dir);
+            // A relative entry such as "." would resolve against the (possibly untrusted) project folder.
+            if (IsRooted(dir) && !dirs.Contains(dir)) dirs.Add(dir);
         }
 
         var home = env.HomeDirectory;
@@ -225,19 +227,24 @@ public sealed class ExternalFormatters(IProcessRunner runner, ToolEnvironment en
         return dirs;
     }
 
-    /// <summary>Extensions an executable may have. .cmd and .bat are left out on purpose: starting them goes through cmd.exe.</summary>
-    private List<string> ExecutableSuffixes()
+    private List<string>? _suffixes;
+
+    /// <summary>
+    /// Extensions an executable may have. Only .exe and .com can be started without a shell: .cmd and .bat go
+    /// through cmd.exe, and scripts (.vbs, .js, .wsf, ...) need a shell association. PATHEXT order is kept.
+    /// </summary>
+    private List<string> ExecutableSuffixes() => _suffixes ??= ComputeSuffixes();
+
+    private List<string> ComputeSuffixes()
     {
         if (!env.IsWindows) return [""];
         var list = new List<string>();
         foreach (var e in env.PathExt.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var ext = e.Trim().ToLowerInvariant();
-            if (ext.Length == 0 || ext == ".cmd" || ext == ".bat") continue;
-            if (!ext.StartsWith('.')) ext = "." + ext;
-            if (!list.Contains(ext)) list.Add(ext);
+            if (ext is (".exe" or ".com") && !list.Contains(ext)) list.Add(ext);
         }
-        if (list.Count == 0) list.AddRange([".com", ".exe"]);
+        if (list.Count == 0) list.AddRange([".exe", ".com"]);
         return list;
     }
 

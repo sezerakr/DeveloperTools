@@ -54,6 +54,50 @@ public class ExternalFormattersTests
     }
 
     [Fact]
+    public async Task Concurrent_detect_callers_share_one_detection()
+    {
+        var probes = 0;
+        var env = new ToolEnvironment("/bin", "", "/home/u", false, p => { Interlocked.Increment(ref probes); return p == "/bin/gofmt"; });
+        var fmt = new ExternalFormatters(new FakeRunner(), env);
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => fmt.DetectAsync()));
+        Assert.All(results, r => Assert.Same(results[0], r));
+        var once = probes;
+        await fmt.DetectAsync();
+        Assert.Equal(once, probes);
+    }
+
+    [Fact]
+    public async Task Relative_path_entries_are_skipped()
+    {
+        var env = UnixEnv(".:rel/bin:/bin", "./gofmt", "rel/bin/gofmt", "/bin/shfmt");
+        var found = await new ExternalFormatters(new FakeRunner(), env).DetectAsync();
+        Assert.Equal("shfmt", Assert.Single(found).Name);
+    }
+
+    [Fact]
+    public async Task Only_exe_and_com_are_executables_on_windows()
+    {
+        var env = new ToolEnvironment(@"C:\t", ".VBS;.JS;.MSC;.WSF;.CMD;.COM", @"C:\Users\u", true,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { @"C:\t\gofmt.vbs", @"C:\t\rustfmt.js", @"C:\t\shfmt.com" }.Contains);
+        var tool = Assert.Single(await new ExternalFormatters(new FakeRunner(), env).DetectAsync());
+        Assert.Equal(@"C:\t\shfmt.com", tool.Executable);
+        var defaults = new ToolEnvironment(@"C:\t", "", @"C:\Users\u", true, p => p == @"C:\t\gofmt.exe");
+        Assert.Single(await new ExternalFormatters(new FakeRunner(), defaults).DetectAsync());
+    }
+
+    [Fact]
+    public async Task Shim_prefix_args_come_before_tool_args()
+    {
+        var env = WinEnv(@"C:\nodejs", @"C:\r\node_modules\.bin\prettier.cmd",
+            @"C:\r\node_modules\prettier\bin\prettier.cjs", @"C:\nodejs\node.exe");
+        var runner = new FakeRunner { Script = _ => new ProcessResult(0, "x", "", false) };
+        var fmt = new ExternalFormatters(runner, env);
+        var tool = (await fmt.ForFileAsync(@"C:\r\a.css"))!;
+        await fmt.RunAsync(tool, @"C:\r\a.css", "y");
+        Assert.Equal(new[] { @"C:\r\node_modules\prettier\bin\prettier.cjs", "--stdin-filepath", @"C:\r\a.css" }, runner.Calls[0].Args);
+    }
+
+    [Fact]
     public async Task Detection_is_cached_until_forced()
     {
         var runner = new FakeRunner();
