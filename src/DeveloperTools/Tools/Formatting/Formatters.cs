@@ -20,6 +20,7 @@ public static class Formatters
         "json" or "jsonc" => new JsonFormatter(),
         "css" or "scss" or "less" => new CssFormatter(),
         "xml" => new XmlFormatter(),
+        "sql" => new SqlFormatter(),
         "html" or "htm" => new HtmlFormatter(),
         _ => null
     };
