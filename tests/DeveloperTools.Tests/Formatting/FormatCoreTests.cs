@@ -21,6 +21,41 @@ public class FormatCoreTests
         Assert.Equal("  ", FormatCore.DetectIndent("a\nb", "  "));
 
     [Fact]
+    public void DetectIndent_ignores_doc_comment_star_lines() =>
+        Assert.Equal("  ", FormatCore.DetectIndent("class A {\n  /**\n   * x\n   */\n  void F() {\n    x;\n  }\n}", "    "));
+
+    [Fact]
+    public void DetectIndent_survives_one_odd_line() =>
+        Assert.Equal("    ", FormatCore.DetectIndent("a\n    b\n        c\n     d\n    e\n        f\n    g", "  "));
+
+    [Fact]
+    public void DetectIndent_tab_file_with_space_aligned_continuations() =>
+        Assert.Equal("\t", FormatCore.DetectIndent("a {\n\tb(x,\n\t  y);\n\tc;\n\t\td;\n}", "    "));
+
+    [Fact]
+    public void DetectIndent_tie_goes_to_spaces() =>
+        Assert.Equal("    ", FormatCore.DetectIndent("a\n\tb\n    c", "  "));
+
+    [Fact]
+    public void Normalize_drops_leading_and_trailing_blank_lines() =>
+        Assert.Equal("a\n", FormatCore.Normalize("\n\na\n\n\n", "a\n", "\n"));
+
+    [Fact]
+    public void DefaultIndent_covers_script_extensions()
+    {
+        foreach (var l in new[] { "mjs", "cjs", "jsx", "tsx", "javascript", "typescript", "htm" })
+            Assert.Equal("  ", Formatters.DefaultIndent(l));
+        Assert.Equal("\t", Formatters.DefaultIndent("go"));
+    }
+
+    [Fact]
+    public void OptionsFor_unknown_setting_detects_and_newline_is_dominant()
+    {
+        Assert.Equal("  ", Formatters.OptionsFor("a\n  b", "cs", "8").IndentUnit);
+        Assert.Equal("\n", Formatters.OptionsFor("a\nb\nc\r\nd", "cs", "detect").NewLine);
+    }
+
+    [Fact]
     public void Normalize_trims_trailing_whitespace_and_collapses_blank_lines() =>
         Assert.Equal("a\n\nb\n", FormatCore.Normalize("a  \n\n\n\nb\n", "x\n", "\n"));
 
@@ -67,7 +102,8 @@ public class FormatCoreTests
     [InlineData("a\n", "")]
     public void LineEdits_apply_to_new_text(string oldText, string newText)
     {
-        var edits = FormatCore.LineEdits(oldText, newText)!;
+        var edits = FormatCore.LineEdits(oldText, newText);
+        Assert.NotNull(edits);
         var result = oldText;
         foreach (var e in edits.OrderByDescending(e => e.Offset))
             result = result.Remove(e.Offset, e.Length).Insert(e.Offset, e.Text);

@@ -22,34 +22,45 @@ public interface IFormatter
 /// <summary>Shared helpers for the built-in formatters and for applying their output.</summary>
 public static class FormatCore
 {
-    /// <summary>Tabs if most indented lines start with a tab; otherwise 2 or 4 spaces from the GCD of leading spaces; else the fallback.</summary>
+    /// <summary>
+    /// Tabs if more indented lines start with a tab than with spaces (ties go to spaces); otherwise the most common
+    /// positive indent step between consecutive lines, when it is 2 or 4; else the fallback. Block-comment continuation
+    /// lines (first character <c>*</c>) are ignored because they sit one space off the indent grid.
+    /// </summary>
     public static string DetectIndent(string text, string fallback)
     {
-        int tabs = 0, spaces = 0, gcd = 0;
+        int tabs = 0, spaces = 0;
+        var steps = new Dictionary<int, int>();
+        var previous = 0;
         foreach (var line in text.Split('\n'))
         {
             if (line.Trim().Length == 0)
                 continue;
             if (line[0] == '\t')
-                tabs++;
-            else if (line[0] == ' ')
             {
-                var n = 0;
-                while (n < line.Length && line[n] == ' ') n++;
-                spaces++;
-                gcd = Gcd(gcd, n);
+                tabs++;
+                continue;
             }
+
+            var width = 0;
+            while (width < line.Length && line[width] == ' ') width++;
+            if (width < line.Length && line[width] == '*')
+                continue;
+            if (width > 0)
+                spaces++;
+            if (width > previous)
+                steps[width - previous] = steps.GetValueOrDefault(width - previous) + 1;
+            previous = width;
         }
 
         if (tabs > spaces)
             return "\t";
-        return spaces > 0 && gcd is 2 or 4 ? new string(' ', gcd) : fallback;
-    }
-
-    private static int Gcd(int a, int b)
-    {
-        while (b != 0) (a, b) = (b, a % b);
-        return a;
+        var best = 0;
+        var bestCount = 0;
+        foreach (var (step, count) in steps)
+            if (count > bestCount || (count == bestCount && step < best))
+                (best, bestCount) = (step, count);
+        return spaces > 0 && best is 2 or 4 ? new string(' ', best) : fallback;
     }
 
     /// <summary>Trims trailing whitespace, collapses blank-line runs, and applies the newline style and the original's final-newline state.</summary>
@@ -96,7 +107,7 @@ public static class FormatCore
         return text;
     }
 
-    /// <summary>True when the two texts are equal once all whitespace is removed (the formatter's safety check).</summary>
+    /// <summary>True when the two texts are equal once all whitespace is removed (the formatter's safety check). It cannot detect whitespace changes inside string literals.</summary>
     public static bool OnlyWhitespaceChanged(string before, string after)
     {
         int i = 0, j = 0;

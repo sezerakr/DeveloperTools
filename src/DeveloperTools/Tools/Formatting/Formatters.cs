@@ -12,21 +12,21 @@ public static class Formatters
     public static string DefaultIndent(string? language) => language switch
     {
         "go" or "makefile" => "\t",
-        "json" or "css" or "scss" or "html" or "xml" or "js" or "ts" or "yaml" => "  ",
+        "json" or "css" or "scss" or "html" or "htm" or "xml" or "js" or "mjs" or "cjs" or "jsx" or "javascript"
+            or "ts" or "tsx" or "typescript" or "yaml" => "  ",
         _ => "    "
     };
 
-    /// <summary>Indent from the setting ("2", "4", "8", "tab", otherwise detect) and the file's own newline style.</summary>
+    /// <summary>Indent from the setting ("2", "4", "tab"; anything else detects) and the file's own newline style.</summary>
     public static FormatOptions OptionsFor(string text, string? language, string formatIndentSetting)
     {
         var indent = formatIndentSetting switch
         {
             "2" => "  ",
             "4" => "    ",
-            "8" => "        ",
             "tab" => "\t",
             _ => FormatCore.DetectIndent(text, DefaultIndent(language))
         };
-        return new FormatOptions(indent, text.Contains("\r\n") ? "\r\n" : "\n");
+        return new FormatOptions(indent, TextFileCodec.DominantLineEnding(text));
     }
 }
