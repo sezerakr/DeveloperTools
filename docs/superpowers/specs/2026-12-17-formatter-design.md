@@ -132,10 +132,19 @@ strip offers "Go to line".
   - Inside a parenthesised continuation the formatter only enforces "at least one level deeper than the statement";
     extra alignment the user chose (e.g. arguments lined up under the first argument) is kept.
   - C# `namespace X {` contents are indented one level (file-scoped `namespace X;` adds none). In C / C++ the
-    contents of `namespace X {` stay at the namespace's own level (clang-format default), and `public:` /
-    `private:` / `protected:` labels sit at the class's level, members one level in.
-  - `case` / `default` labels are one level inside `switch`, their bodies one more (C#, C, C++, Java, JS, TS, Dart,
-    Swift; `when` branches in Kotlin follow the brace rule).
+    contents of `namespace X {` follow the file: already-indented contents stay indented, flat input stays at the
+    namespace's own level (clang-format default); `public:` / `private:` / `protected:` labels sit at the class's
+    level, members one level in.
+  - `case` / `default` labels are one level inside `switch`, their bodies one more (C#, Java, JS, TS, Dart; `when`
+    branches in Kotlin follow the brace rule). Swift `case` labels sit at the `switch`'s level (Xcode style), and Go
+    labels and `case`s follow gofmt. In C / C++ `case` labels follow the file (flat input → clang-format default,
+    level with `switch`).
+  - *Amended during build (guiding rule):* +2 continuation levels are tolerated for Java / Kotlin (IntelliJ's
+    8-space continuation) and C / C++ braced initializer lists; C / C++ continuation width is clang-format's
+    4 columns. One nested level is allowed under a ternary branch line, an expression-body (`=>`) line, and C#
+    `or` / `and` pattern lines. Kept alignment targets are a token right after an opener, a binary operator or
+    `=` / `=>`, the first operand after `return` / `=`, or an operator lined up under an operator on the line above
+    (`??` under `??`, `:` under `?`).
   - Preprocessor lines (`#if`, `#region`, `#include`, `#define` …) keep their current indentation. A `\` line
     continuation keeps the following lines as they are.
   - Lines inside multi-line strings and block comments keep their content. The lines of a block comment whose lines
