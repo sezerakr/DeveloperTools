@@ -52,6 +52,7 @@ public partial class MainWindowViewModel : ObservableObject
     private SnippetService? _snippets;
     private SnippetService Snippets => _snippets ??= new SnippetService();
 
+    private FilesPageViewModel? _files;
     private JsonPageViewModel? _json;
     private DiffPageViewModel? _diff;
     private RegexPageViewModel? _regex;
@@ -67,6 +68,7 @@ public partial class MainWindowViewModel : ObservableObject
     public static IReadOnlyList<ToolInfo> Tools { get; } =
     [
         new("markdown", Loc.T("Markdown"), Loc.T("Browse, preview and edit markdown files"), "Icon.Markdown"),
+        new("files", Loc.T("Files"), Loc.T("Open, view and edit any developer file"), "Icon.FolderOpen"),
         new("json", Loc.T("JSON"), Loc.T("Format, validate and repair JSON"), "Icon.Json"),
         new("diff", Loc.T("Diff"), Loc.T("Compare two texts, files or JSON documents"), "Icon.Diff"),
         new("regex", Loc.T("Regex"), Loc.T("Test .NET regular expressions with live matches"), "Icon.Regex"),
@@ -80,6 +82,7 @@ public partial class MainWindowViewModel : ObservableObject
     public string? CurrentToolKey => CurrentPage switch
     {
         MarkdownPageViewModel => "markdown",
+        FilesPageViewModel => "files",
         JsonPageViewModel => "json",
         DiffPageViewModel => "diff",
         RegexPageViewModel => "regex",
@@ -99,6 +102,7 @@ public partial class MainWindowViewModel : ObservableObject
         if (CurrentToolKey is { } key)
             Home.Toggle(key);
     }
+    public FilesPageViewModel Files => _files ??= new FilesPageViewModel(_settings, _dialogs);
     public JsonPageViewModel Json => _json ??= new JsonPageViewModel(_settings, _dialogs, Snippets);
     public DiffPageViewModel Diff => _diff ??= new DiffPageViewModel(_settings, _dialogs);
     public RegexPageViewModel Regex => _regex ??= new RegexPageViewModel(_settings, _dialogs, Snippets);
@@ -110,6 +114,9 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>The JSON page if it was opened (for the unsaved-changes check on exit).</summary>
     public JsonPageViewModel? JsonIfCreated => _json;
+
+    /// <summary>The Files page if it was opened (for the unsaved-changes check on exit).</summary>
+    public FilesPageViewModel? FilesIfCreated => _files;
 
     partial void OnCurrentPageChanged(PageViewModel? oldValue, PageViewModel newValue)
     {
@@ -124,7 +131,7 @@ public partial class MainWindowViewModel : ObservableObject
         "v" + (typeof(MainWindowViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.0.0");
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsHomeActive), nameof(IsMarkdownActive), nameof(IsJsonActive), nameof(IsDiffActive), nameof(IsRegexActive),
+    [NotifyPropertyChangedFor(nameof(IsHomeActive), nameof(IsMarkdownActive), nameof(IsFilesActive), nameof(IsJsonActive), nameof(IsDiffActive), nameof(IsRegexActive),
         nameof(IsTimestampActive), nameof(IsTextActive), nameof(IsGeneratorsActive), nameof(IsEncodeActive), nameof(IsSettingsActive))]
     private PageViewModel _currentPage;
 
@@ -144,6 +151,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     public bool IsHomeActive => CurrentPage == Home;
     public bool IsMarkdownActive => CurrentPage == Markdown;
+    public bool IsFilesActive => CurrentPage is FilesPageViewModel;
     public bool IsJsonActive => CurrentPage is JsonPageViewModel;
     public bool IsDiffActive => CurrentPage is DiffPageViewModel;
     public bool IsRegexActive => CurrentPage is RegexPageViewModel;
@@ -160,6 +168,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             "home" => Home,
             "markdown" or "md" => Markdown,
+            "files" or "file" => Files,
             "json" => Json,
             "diff" or "compare" => Diff,
             "regex" => Regex,
@@ -176,6 +185,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     [RelayCommand] private void ShowHome() => CurrentPage = Home;
     [RelayCommand] private void ShowMarkdown() => CurrentPage = Markdown;
+    [RelayCommand] private void ShowFiles() => CurrentPage = Files;
     [RelayCommand] private void ShowJson() => CurrentPage = Json;
     [RelayCommand] private void ShowDiff() => CurrentPage = Diff;
     [RelayCommand] private void ShowRegex() => CurrentPage = Regex;
@@ -254,6 +264,7 @@ public partial class MainWindowViewModel : ObservableObject
         [
             new(Loc.T("Home"), Loc.T("Go to"), "home favorites start", () => Go(Home)),
             new(Loc.T("Markdown"), Loc.T("Go to"), "markdown md notes docs files", () => Go(Markdown)),
+            new(Loc.T("Files"), Loc.T("Go to"), "files explorer editor folder code view edit", () => Go(Files)),
             new(Loc.T("JSON"), Loc.T("Go to"), "json format validate repair minify", () => Go(Json)),
             new(Loc.T("Diff"), Loc.T("Go to"), "diff compare difference text files", () => Go(Diff)),
             new(Loc.T("Regex"), Loc.T("Go to"), "regex regular expression test match", () => Go(Regex)),
@@ -270,6 +281,9 @@ public partial class MainWindowViewModel : ObservableObject
             new(Loc.T("JSON tree, query, code and YAML"), Loc.T("JSON"), "json tree, query, code and yaml jsonpath tree view kotlin csharp typescript yaml panel", () => { Go(Json); Json.Panel.IsOpen = true; }),
             new(Loc.T("YAML to JSON"), Loc.T("JSON"), "yaml to json convert yml", () => { Go(Json); Json.FromYamlCommand.Execute(null); }),
             new(Loc.T("Open JSON file"), Loc.T("JSON"), "open json file load", () => { Go(Json); Json.OpenCommand.Execute(null); }, "Ctrl+O"),
+
+            new(Loc.T("Files: Open file"), Loc.T("Files"), "files open file load any", () => { Go(Files); Files.OpenExternalCommand.Execute(null); }, "Ctrl+O"),
+            new(Loc.T("Files: Add folder"), Loc.T("Files"), "files add folder explorer project", () => { Go(Files); Files.AddFolderCommand.Execute(null); }),
 
             new(Loc.T("Compare texts"), Loc.T("Diff"), "compare texts diff run compare", () => { Go(Diff); Diff.CompareCommand.Execute(null); }, "Ctrl+Enter"),
             new(Loc.T("Open original file"), Loc.T("Diff"), "open original file left compare", () => { Go(Diff); Diff.OpenLeftCommand.Execute(null); }),

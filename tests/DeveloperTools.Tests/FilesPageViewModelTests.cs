@@ -291,4 +291,21 @@ public class FilesPageViewModelTests : IDisposable
         Assert.True(vm.SelectedNode.Parent.Parent!.IsExpanded);
         Assert.Equal("cs", vm.Language);
     });
+
+    [Fact]
+    public void Relative_link_opens_the_target_file() => SingleThread.Run(async () =>
+    {
+        var vm = NewVm();
+        var readme = WriteFile("README.md", "See [config](docs/my%20config.json#top).");
+        var config = WriteFile(Path.Combine("docs", "my config.json"), "{}");
+        await vm.OpenFileAsync(readme);
+
+        await vm.FollowLinkAsync("docs/my%20config.json#top");
+        Assert.Equal(config, vm.CurrentFilePath);
+        Assert.Equal(FileKind.Json, vm.Kind);
+
+        await vm.FollowLinkAsync("missing.txt");
+        Assert.Equal(config, vm.CurrentFilePath);
+        Assert.Equal("Link target not found: missing.txt", vm.StatusMessage);
+    });
 }

@@ -75,6 +75,12 @@
                             <TextBlock Classes="wide" Text="{l:T 'Markdown'}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <Button Classes="nav" Classes.active="{Binding IsFilesActive}" Command="{Binding ShowFilesCommand}" ToolTip.Tip="{l:T 'Files'}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <PathIcon Data="{StaticResource Icon.FolderOpen}" />
+                            <TextBlock Classes="wide" Text="{l:T 'Files'}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Button Classes="nav" Classes.active="{Binding IsJsonActive}" Command="{Binding ShowJsonCommand}" ToolTip.Tip="{l:T 'JSON'}">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <PathIcon Data="{StaticResource Icon.Json}" />

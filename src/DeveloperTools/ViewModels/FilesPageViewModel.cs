@@ -540,6 +540,31 @@ public partial class FilesPageViewModel : PageViewModel
     [RelayCommand]
     private void ShowPreviewAnyway() => PreviewSuppressed = false;
 
+    /// <summary>
+    /// A link clicked in the Markdown preview: web links open in the browser, relative links open the file here
+    /// (any kind) or show a folder in the file manager. In-page anchors (#…) are handled by the preview.
+    /// </summary>
+    public async Task FollowLinkAsync(string url)
+    {
+        if (Uri.TryCreate(url, UriKind.Absolute, out var absolute) && absolute.Scheme is "http" or "https" or "mailto")
+        {
+            await _dialogs.OpenUrlAsync(url);
+            return;
+        }
+
+        var target = url.Split('#', '?')[0];
+        if (CurrentFileDirectory is not { } folder || target.Length == 0)
+            return;
+        var path = Path.GetFullPath(Path.Combine(folder, Uri.UnescapeDataString(target)));
+
+        if (File.Exists(path))
+            await OpenFileAsync(path);
+        else if (Directory.Exists(path) && !AppServices.IsBrowser)
+            _dialogs.RevealInExplorer(path);
+        else
+            StatusMessage = Loc.F("Link target not found: {0}", target);
+    }
+
     // ---------------------------------------------------------------- outside changes
 
     /// <summary>

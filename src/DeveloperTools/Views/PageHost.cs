@@ -48,6 +48,7 @@ public sealed class PageHost : Panel
     {
         HomePageViewModel => new HomePage(),
         MarkdownPageViewModel => new MarkdownPage(),
+        FilesPageViewModel => new FilesPage(),
         JsonPageViewModel => new JsonPage(),
         DiffPageViewModel => new DiffPage(),
         RegexPageViewModel => new RegexPage(),

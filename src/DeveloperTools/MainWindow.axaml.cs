@@ -221,7 +221,7 @@ public partial class MainWindow : Window
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (_closeConfirmed || DataContext is not MainWindowViewModel vm || !(vm.Markdown.IsDirty || vm.JsonIfCreated?.IsDirty == true))
+        if (_closeConfirmed || DataContext is not MainWindowViewModel vm || !(vm.Markdown.IsDirty || vm.JsonIfCreated?.IsDirty == true || vm.FilesIfCreated?.IsDirty == true))
         {
             SavePlacement();
             return;
@@ -229,7 +229,9 @@ public partial class MainWindow : Window
 
         // Ask about unsaved changes, then close again once answered.
         e.Cancel = true;
-        if (await vm.Markdown.ConfirmLeaveAsync() && (vm.JsonIfCreated is not { } json || await json.ConfirmLeaveAsync()))
+        if (await vm.Markdown.ConfirmLeaveAsync()
+            && (vm.JsonIfCreated is not { } json || await json.ConfirmLeaveAsync())
+            && (vm.FilesIfCreated is not { } files || await files.ConfirmLeaveAsync()))
         {
             _closeConfirmed = true;
             Close();
