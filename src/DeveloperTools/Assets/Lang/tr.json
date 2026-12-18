@@ -540,5 +540,14 @@
   "Files: Save": "Dosyalar: Kaydet",
   "{0} took longer than {1} seconds and was stopped.": "{0} {1} saniyeden uzun sürdü ve durduruldu.",
   "{0} couldn't format this file:": "{0} bu dosyayı biçimlendiremedi:",
-  "{0} returned no text for this file.": "{0} bu dosya için hiç metin döndürmedi."
+  "{0} returned no text for this file.": "{0} bu dosya için hiç metin döndürmedi.",
+  "built-in": "yerleşik",
+  "Already formatted": "Zaten biçimlendirilmiş",
+  "No formatter for this file type": "Bu dosya türü için biçimlendirici yok",
+  "This file is too large to format in the browser": "Bu dosya tarayıcıda biçimlendirilemeyecek kadar büyük",
+  "Formatting stopped: it would have changed more than whitespace": "Biçimlendirme durduruldu: boşluktan fazlasını değiştirecekti",
+  "Trust this folder?": "Bu klasöre güvenilsin mi?",
+  "Formatting here may run code from this folder (for example Prettier config files and plugins). Trust this folder?": "Burada biçimlendirmek bu klasördeki kodu çalıştırabilir (örneğin Prettier yapılandırma dosyaları ve eklentileri). Bu klasöre güvenilsin mi?",
+  "Trust": "Güven",
+  "Use built-in only": "Yalnızca yerleşik olanı kullan"
 }

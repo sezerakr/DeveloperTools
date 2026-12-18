@@ -102,7 +102,8 @@ public partial class MainWindowViewModel : ObservableObject
         if (CurrentToolKey is { } key)
             Home.Toggle(key);
     }
-    public FilesPageViewModel Files => _files ??= new FilesPageViewModel(_settings, _dialogs);
+    public FilesPageViewModel Files => _files ??= new FilesPageViewModel(_settings, _dialogs,
+        OperatingSystem.IsBrowser() ? null : new ExternalFormatters(new ProcessRunner(), ToolEnvironment.Current));
     public JsonPageViewModel Json => _json ??= new JsonPageViewModel(_settings, _dialogs, Snippets);
     public DiffPageViewModel Diff => _diff ??= new DiffPageViewModel(_settings, _dialogs);
     public RegexPageViewModel Regex => _regex ??= new RegexPageViewModel(_settings, _dialogs, Snippets);

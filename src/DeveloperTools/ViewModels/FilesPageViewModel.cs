@@ -47,10 +47,12 @@ public partial class FilesPageViewModel : PageViewModel
     /// <summary>The notice that belongs to the open file itself (binary, read-only), restored when an outside-change notice goes away.</summary>
     private string? _fileNotice;
 
-    public FilesPageViewModel(SettingsService settings, IDialogService dialogs)
+    public FilesPageViewModel(SettingsService settings, IDialogService dialogs, ExternalFormatters? external = null)
     {
         _settings = settings;
         _dialogs = dialogs;
+        _external = external;
+        InitFormat();
 
         Document.TextChanged += (_, _) =>
         {
@@ -274,6 +276,7 @@ public partial class FilesPageViewModel : PageViewModel
         }
 
         _settings.Current.FileFolders.RemoveAll(f => string.Equals(f, root.FullPath, StringComparison.OrdinalIgnoreCase));
+        ForgetTrust(root.FullPath);
         SaveFolders();
         await RefreshAsync();
         return true;

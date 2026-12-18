@@ -12,7 +12,8 @@ public sealed record DialogOptions(
     bool Danger = false,
     bool HasInput = false,
     string? InitialInput = null,
-    Func<string, string?>? Validate = null);
+    Func<string, string?>? Validate = null,
+    string[]? Choices = null);
 
 public sealed record DialogResult(string Button, string? Input);
 
@@ -21,6 +22,7 @@ public partial class DialogView : UserControl
 {
     private DialogOptions _options = new("", "", "OK");
     private Action<DialogResult?> _close = _ => { };
+    private readonly System.Collections.Generic.List<Button> _choiceButtons = new();
 
     public DialogView()
     {
@@ -43,6 +45,23 @@ public partial class DialogView : UserControl
         {
             PrimaryButton.Classes.Remove("primary");
             PrimaryButton.Classes.Add("danger");
+        }
+
+        if (options.Choices is { Length: > 0 } choices)
+        {
+            // N buttons: the first is the default; each reports its index ("choice:0", "choice:1", ...).
+            PrimaryButton.IsVisible = false;
+            for (var i = 0; i < choices.Length; i++)
+            {
+                var index = i;
+                var button = new Button { Content = choices[i] };
+                button.Classes.Add("btn");
+                if (i == 0)
+                    button.Classes.Add("primary");
+                button.Click += (_, _) => _close(new DialogResult("choice:" + index, null));
+                ButtonRow.Children.Add(button);
+                _choiceButtons.Add(button);
+            }
         }
 
         if (options.SecondaryText is not null)
@@ -69,6 +88,10 @@ public partial class DialogView : UserControl
             var dot = text.LastIndexOf('.');
             InputBox.SelectionStart = 0;
             InputBox.SelectionEnd = dot > 0 ? dot : text.Length;
+        }
+        else if (_choiceButtons.Count > 0)
+        {
+            _choiceButtons[0].Focus();
         }
         else
         {

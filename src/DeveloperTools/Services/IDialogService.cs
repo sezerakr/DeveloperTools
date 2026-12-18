@@ -19,6 +19,9 @@ public interface IDialogService
 
     Task<bool> ConfirmAsync(string title, string message, string confirmText, bool danger = false);
 
+    /// <summary>A dialog with one button per entry (plus Cancel). The index of the clicked button; null when dismissed.</summary>
+    Task<int?> ChooseAsync(string title, string message, params string[] buttons);
+
     /// <param name="validate">Returns an error message, or null when the input is valid.</param>
     Task<string?> PromptAsync(string title, string message, string initialValue, string confirmText,
         Func<string, string?>? validate = null);

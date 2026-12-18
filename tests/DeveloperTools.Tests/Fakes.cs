@@ -23,6 +23,14 @@ sealed class ScriptedDialogs : IDialogService
     public string? PromptResult { get; set; }
     public string? FolderResult { get; set; }
     public int UnsavedAsked { get; private set; }
+    public Queue<int?> ChooseAnswers { get; } = new();
+    public int ChooseAsked { get; private set; }
+
+    public Task<int?> ChooseAsync(string title, string message, params string[] buttons)
+    {
+        ChooseAsked++;
+        return Task.FromResult(ChooseAnswers.Count > 0 ? ChooseAnswers.Dequeue() : null);
+    }
 
     public Task<UnsavedChoice> ConfirmUnsavedAsync(string fileName)
     {

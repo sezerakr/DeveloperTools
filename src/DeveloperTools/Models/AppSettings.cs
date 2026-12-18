@@ -34,6 +34,14 @@ public sealed class AppSettings
     // Files tool
     public List<string> FileFolders { get; set; } = new();
 
+    // Format document (Files page)
+    /// <summary>"detect", "2", "4" or "tab".</summary>
+    public string FormatIndent { get; set; } = "detect";
+    public bool UseExternalFormatters { get; set; } = true;
+    /// <summary>Folders (explorer roots, or a file's own folder) whose files may be formatted by external tools.</summary>
+    public List<string> TrustedFormatFolders { get; set; } = new();
+    public List<string> UntrustedFormatFolders { get; set; } = new();
+
     // JSON tool
     /// <summary>Spaces per level; 0 means tabs.</summary>
     public int JsonIndent { get; set; } = 2;

@@ -13,7 +13,7 @@
                 <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Danger}" FontSize="12" IsVisible="False" />
             </StackPanel>
 
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+            <StackPanel x:Name="ButtonRow" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
                 <Button x:Name="CancelButton" Classes="btn" Content="{l:T 'Cancel'}" />
                 <Button x:Name="SecondaryButton" Classes="btn" IsVisible="False" />
                 <Button x:Name="PrimaryButton" Classes="btn primary" />
