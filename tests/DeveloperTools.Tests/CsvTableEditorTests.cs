@@ -7,6 +7,7 @@ using Xunit;
 
 namespace DeveloperTools.Tests;
 
+[Collection("AppServices")]
 public class CsvTableEditorTests
 {
     /// <summary>A text buffer that applies the edits it is handed, like the editor does.</summary>

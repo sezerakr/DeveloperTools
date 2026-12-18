@@ -4,6 +4,7 @@ using Xunit;
 
 namespace DeveloperTools.Tests;
 
+[Collection("AppServices")]
 public class MarkdownExplorerTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("dt-md-").FullName;

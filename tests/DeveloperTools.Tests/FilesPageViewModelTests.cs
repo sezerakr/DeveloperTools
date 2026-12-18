@@ -6,6 +6,7 @@ using Xunit;
 
 namespace DeveloperTools.Tests;
 
+[Collection("AppServices")]
 public class FilesPageViewModelTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("dt-files-").FullName;

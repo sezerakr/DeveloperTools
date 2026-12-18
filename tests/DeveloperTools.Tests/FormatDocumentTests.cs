@@ -6,6 +6,7 @@ using Xunit;
 
 namespace DeveloperTools.Tests;
 
+[Collection("AppServices")]
 public class FormatDocumentTests : IDisposable
 {
     const string Flat = "class A\n{\nvoid M()\n{\nint x=1;\n}\n}\n";

@@ -7,6 +7,7 @@ using Xunit;
 namespace DeveloperTools.Tests;
 
 /// <summary>What the Format menu and Settings › Formatting show, and that the two pages stay in step.</summary>
+[Collection("AppServices")]
 public class FormatMenuTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("dt-formatmenu-").FullName;
