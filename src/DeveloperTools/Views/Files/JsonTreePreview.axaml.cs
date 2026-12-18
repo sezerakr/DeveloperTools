@@ -61,7 +61,6 @@ public partial class JsonTreePreview : UserControl
         GoToErrorButton.Click += (_, _) => _goToError(_editor.ErrorLine, _editor.ErrorColumn);
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         Tree.AddHandler(PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel);
-        Tree.AddHandler(TappedEvent, OnTapped);
         Tree.AddHandler(LostFocusEvent, OnLostFocus);
         Tree.AddHandler(TextBox.TextChangedEvent, OnTextChanged);
 
@@ -216,25 +215,29 @@ public partial class JsonTreePreview : UserControl
         }
     }
 
+    /// <summary>One press decides one action (<see cref="JsonTreeEditorViewModel.DecideClick"/>): a bool toggles on the first click only.</summary>
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (e.ClickCount != 2 || !e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed || e.Source is not Control { Name: { } name })
+        if (!e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed || e.Source is not Control { Name: { } part } || NodeOf(e.Source) is not { } node)
             return;
-        if (NodeOf(e.Source) is not { } node || node.IsBool)
-            return;
-        if (name is "KeyText" or "ValueText")
+        var action = JsonTreeEditorViewModel.DecideClick(node, part, e.ClickCount, _files.IsReadOnly);
+        switch (action)
         {
-            BeginEdit(node, name: name == "KeyText" || !node.CanEditValue);
-            e.Handled = true;
-        }
-    }
-
-    private void OnTapped(object? sender, TappedEventArgs e)
-    {
-        if (e.Source is Control { Name: "ValueText" } && NodeOf(e.Source) is { IsBool: true } node && !_files.IsReadOnly)
-        {
-            _editor.Toggle(node.Span);
-            e.Handled = true;
+            case JsonTreeClickAction.Toggle:
+                _editor.Toggle(node.Span); // the press still selects the row
+                break;
+            case JsonTreeClickAction.EditName:
+            case JsonTreeClickAction.EditValue:
+                // The tree also expands or collapses a container on a double-click; the rename leaves expansion as it was.
+                var expanded = node.IsExpanded;
+                BeginEdit(node, name: action == JsonTreeClickAction.EditName);
+                Dispatcher.UIThread.Post(() => node.IsExpanded = expanded, DispatcherPriority.Background);
+                e.Handled = true;
+                break;
+            default:
+                if (e.ClickCount > 1 && node.IsBool && part == "ValueText")
+                    e.Handled = true; // no second toggle, no editing
+                break;
         }
     }
 

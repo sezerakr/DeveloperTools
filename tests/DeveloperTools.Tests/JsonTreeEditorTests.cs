@@ -145,4 +145,30 @@ public class JsonTreeEditorTests
         Assert.True(editor.Toggle(Find(editor.Roots, "$[0]").Span));
         Assert.Equal("[false]", buffer.Text);
     }
+
+    [Fact]
+    public void Click_counts_decide_one_action()
+    {
+        var buffer = new Buffer("{\"flag\": true, \"n\": 1, \"o\": {}, \"z\": null}");
+        var editor = buffer.NewEditor();
+        editor.Refresh();
+        var flag = Find(editor.Roots, "$.flag");
+        var number = Find(editor.Roots, "$.n");
+        var container = Find(editor.Roots, "$.o");
+
+        Assert.Equal(JsonTreeClickAction.Toggle, JsonTreeEditorViewModel.DecideClick(flag, "ValueText", 1, false));
+        Assert.Equal(JsonTreeClickAction.None, JsonTreeEditorViewModel.DecideClick(flag, "ValueText", 2, false));
+        Assert.Equal(JsonTreeClickAction.None, JsonTreeEditorViewModel.DecideClick(flag, "ValueText", 3, false));
+        Assert.Equal(JsonTreeClickAction.Toggle, JsonTreeEditorViewModel.DecideClick(flag, "ValueText", 1, false));
+        Assert.Equal(JsonTreeClickAction.None, JsonTreeEditorViewModel.DecideClick(flag, "ValueText", 1, true));
+        Assert.Equal(JsonTreeClickAction.EditName, JsonTreeEditorViewModel.DecideClick(flag, "KeyText", 2, false));
+
+        Assert.Equal(JsonTreeClickAction.None, JsonTreeEditorViewModel.DecideClick(number, "ValueText", 1, false));
+        Assert.Equal(JsonTreeClickAction.EditValue, JsonTreeEditorViewModel.DecideClick(number, "ValueText", 2, false));
+        Assert.Equal(JsonTreeClickAction.EditName, JsonTreeEditorViewModel.DecideClick(container, "KeyText", 2, false));
+        Assert.Equal(JsonTreeClickAction.None, JsonTreeEditorViewModel.DecideClick(container, "KeyText", 1, false));
+        Assert.Equal(JsonTreeClickAction.None, JsonTreeEditorViewModel.DecideClick(container, "ValueText", 2, false));
+        Assert.Equal(JsonTreeClickAction.None, JsonTreeEditorViewModel.DecideClick(Find(editor.Roots, "$.z"), "ValueText", 2, false));
+        Assert.Equal(JsonTreeClickAction.None, JsonTreeEditorViewModel.DecideClick(Find(editor.Roots, "$"), "KeyText", 2, false)); // the root has no name
+    }
 }

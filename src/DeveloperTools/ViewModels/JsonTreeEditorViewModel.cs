@@ -64,8 +64,8 @@ public sealed partial class JsonEditNode : ObservableObject
     public bool IsContainer => !_isMore && Span.Kind is JsonNodeKind.Object or JsonNodeKind.Array;
     public bool IsBool => !_isMore && Span.Kind is JsonNodeKind.True or JsonNodeKind.False;
     public bool HasMemberName => !_isMore && Span.KeyStart >= 0;
-    /// <summary>Null is changed through Change type; typing over it has no sensible meaning.</summary>
-    public bool CanEditValue => !_isMore && !IsContainer && Span.Kind != JsonNodeKind.Null;
+    /// <summary>Booleans toggle with a click and null changes through Change type; neither has an edit box.</summary>
+    public bool CanEditValue => !_isMore && !IsContainer && !IsBool && Span.Kind != JsonNodeKind.Null;
 
     public IReadOnlyList<JsonEditNode> Children => _children ??= Build(null);
 
@@ -181,6 +181,8 @@ public sealed partial class JsonEditNode : ObservableObject
     }
 }
 
+public enum JsonTreeClickAction { None, Toggle, EditName, EditValue }
+
 /// <summary>
 /// The editable JSON tree of the Files page. It never edits from stale spans: every edit re-parses the current text,
 /// finds the node again by path and does nothing when the text is invalid or the path is gone. Edits go to
@@ -199,6 +201,23 @@ public sealed partial class JsonTreeEditorViewModel(Func<string> getText, Action
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ErrorSummary))] private int _errorLine;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ErrorSummary))] private int _errorColumn;
     [ObservableProperty] private JsonEditNode? _selectedNode;
+
+    /// <summary>
+    /// What a left press on a row part ("KeyText" or "ValueText") does, by click count: a boolean toggles on the first
+    /// click only (a double-click must not toggle again), a double-click edits a name or value.
+    /// </summary>
+    public static JsonTreeClickAction DecideClick(JsonEditNode node, string part, int clickCount, bool readOnly)
+    {
+        if (readOnly || node.IsMore)
+            return JsonTreeClickAction.None;
+        return part switch
+        {
+            "ValueText" when node.IsBool => clickCount == 1 ? JsonTreeClickAction.Toggle : JsonTreeClickAction.None,
+            "ValueText" when node.CanEditValue && clickCount == 2 => JsonTreeClickAction.EditValue,
+            "KeyText" when node.HasMemberName && clickCount == 2 => JsonTreeClickAction.EditName,
+            _ => JsonTreeClickAction.None
+        };
+    }
 
     public bool HasError => Error is not null;
 
