@@ -155,7 +155,7 @@ public static class JsonEdits
             using var doc = System.Text.Json.JsonDocument.Parse(text.Substring(node.ValueStart, node.ValueLength));
             return doc.RootElement.GetString();
         }
-        catch (System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) // e.g. a lone surrogate escape
         {
             return null;
         }

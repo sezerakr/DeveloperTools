@@ -177,7 +177,7 @@ public sealed partial class JsonEditNode : ObservableObject
             using var doc = JsonDocument.Parse(raw);
             return doc.RootElement.GetString() ?? "";
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) // e.g. a lone surrogate escape
         {
             return null; // not readable as JSON text: left alone rather than rewritten
         }
@@ -306,9 +306,14 @@ public sealed partial class JsonTreeEditorViewModel(Func<string> getText, Action
     {
         if (!Fresh(node, out var text, out var current) || !SameType(current.Kind, node.Kind))
             return false;
-        if (current.Kind == JsonNodeKind.String && JsonEdits.DecodeString(text, current) is { } decoded
-            && string.Equals(decoded, input, StringComparison.Ordinal))
-            return true; // unchanged: re-quoting would rewrite escapes and non-ASCII characters
+        if (current.Kind == JsonNodeKind.String)
+        {
+            var decoded = JsonEdits.DecodeString(text, current);
+            if (decoded is null)
+                return false; // not readable as text (lone surrogate escape): not edited here
+            if (string.Equals(decoded, input, StringComparison.Ordinal))
+                return true; // unchanged: re-quoting would rewrite escapes and non-ASCII characters
+        }
         return JsonEdits.SetValue(current, input) is { } edit && Commit(text, edit);
     }
 

@@ -208,4 +208,19 @@ public class JsonTreeEditorTests
         Assert.True(editor.TryEditValue(value.Span, "changed"));
         Assert.Equal(1, buffer.Applied);
     }
+
+    [Fact]
+    public void Lone_surrogate_escape_does_not_throw_and_is_not_editable()
+    {
+        var buffer = new Buffer("{\"a\": \"\\ud800\"}");
+        var raw = buffer.Text;
+        var editor = buffer.NewEditor();
+        editor.Refresh();
+
+        var a = Find(editor.Roots, "$.a");
+        Assert.False(a.CanEditValue);
+        Assert.False(editor.TryEditValue(a.Span, "x"));
+        Assert.Equal(0, buffer.Applied);
+        Assert.Equal(raw, buffer.Text);
+    }
 }
