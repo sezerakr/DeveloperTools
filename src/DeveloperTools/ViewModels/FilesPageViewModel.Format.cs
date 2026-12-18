@@ -75,9 +75,72 @@ public partial class FilesPageViewModel
         }
     }
 
+    public bool IsIndentDetect { get => FormatIndent == "detect"; set { if (value) FormatIndent = "detect"; } }
+    public bool IsIndent2 { get => FormatIndent == "2"; set { if (value) FormatIndent = "2"; } }
+    public bool IsIndent4 { get => FormatIndent == "4"; set { if (value) FormatIndent = "4"; } }
+    public bool IsIndentTab { get => FormatIndent == "tab"; set { if (value) FormatIndent = "tab"; } }
+
+    /// <summary>The Format menu shows for open text files (not for images or binary files).</summary>
+    public bool ShowFormatMenu => CurrentFilePath is not null && Kind != FileKind.Image && Format is not null;
+
+    /// <summary>Read-only files keep the menu but cannot be formatted.</summary>
+    public bool CanOpenFormatMenu => !IsReadOnly;
+
+    /// <summary>Installed tools exist on the desktop only.</summary>
+    public bool CanUseExternalTools => !AppServices.IsBrowser;
+
+    /// <summary>"Format document · Prettier", or plain "Format document" when nothing can format the file.</summary>
+    public string FormatDocumentLabel => FormatterName is { } name ? Loc.F("Format document · {0}", name) : Loc.T("Format document");
+
+    public string? FormatDocumentTip => FormatterName is null ? Loc.T("No formatter for this file type") : null;
+
+    /// <summary>Raised by "Installed formatters…": the window shows Settings, Formatting section.</summary>
+    public event EventHandler? OpenFormatterSettingsRequested;
+
+    [RelayCommand]
+    private void OpenFormatterSettings() => OpenFormatterSettingsRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Settings changed (here or on the Settings page): re-read what the menu shows and look again for a formatter.</summary>
+    private void OnFormatSettingsChanged()
+    {
+        OnPropertyChanged(nameof(FormatIndent));
+        OnPropertyChanged(nameof(UseExternalFormatters));
+        NotifyIndentChoices();
+        _ = RefreshFormatterAsync();
+    }
+
+    private void NotifyIndentChoices()
+    {
+        OnPropertyChanged(nameof(IsIndentDetect));
+        OnPropertyChanged(nameof(IsIndent2));
+        OnPropertyChanged(nameof(IsIndent4));
+        OnPropertyChanged(nameof(IsIndentTab));
+    }
+
     private void InitFormat()
     {
         Document.TextChanged += (_, _) => _documentChanges++;
+        PropertyChanged += (_, e) =>
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(CurrentFilePath):
+                case nameof(Kind):
+                case nameof(Format):
+                    OnPropertyChanged(nameof(ShowFormatMenu));
+                    break;
+                case nameof(IsReadOnly):
+                    OnPropertyChanged(nameof(CanOpenFormatMenu));
+                    break;
+                case nameof(FormatterName):
+                    OnPropertyChanged(nameof(FormatDocumentLabel));
+                    OnPropertyChanged(nameof(FormatDocumentTip));
+                    break;
+                case nameof(FormatIndent):
+                    NotifyIndentChoices();
+                    break;
+            }
+        };
         DocumentLoaded += (_, _) =>
         {
             _formatNoticeShown = false;

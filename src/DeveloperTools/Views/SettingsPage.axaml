@@ -52,6 +52,7 @@
                 <RadioButton Classes="tab" GroupName="settings-tab" Content="{l:T 'General'}" IsChecked="{Binding IsGeneralTab}" />
                 <RadioButton Classes="tab" GroupName="settings-tab" Content="{l:T 'Markdown'}" IsChecked="{Binding IsMarkdownTab}" />
                 <RadioButton Classes="tab" GroupName="settings-tab" Content="{l:T 'JSON'}" IsChecked="{Binding IsJsonTab}" />
+                <RadioButton Classes="tab" GroupName="settings-tab" Content="{l:T 'Formatting'}" IsChecked="{Binding IsFormattingTab}" />
             </StackPanel>
         </Border>
 
@@ -297,6 +298,131 @@
                                 </StackPanel>
                                 <ToggleSwitch IsChecked="{Binding JsonFormatOnPaste}" />
                             </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ============================================ FORMATTING -->
+                <StackPanel Spacing="20" IsVisible="{Binding IsFormattingTab}">
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="{l:T 'Format document'}" Classes="h3" Margin="20,16,20,4" />
+                            <Grid Classes="setting" ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Classes="setting-title" Text="{l:T 'Indentation'}" />
+                                    <TextBlock Classes="setting-desc" Text="{l:T 'Detect from file keeps the indentation the file already uses.'}" />
+                                </StackPanel>
+                                <ComboBox ItemsSource="{Binding FormatIndentChoices}" SelectedItem="{Binding FormatIndentChoice}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="x:String">
+                                            <TextBlock Text="{Binding Converter={x:Static c:Translate.Instance}}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Grid>
+                            <Border Classes="divider" Margin="20,0" IsVisible="{Binding CanUseExternalTools}" />
+                            <Grid Classes="setting" ColumnDefinitions="*,Auto" IsVisible="{Binding CanUseExternalTools}">
+                                <StackPanel>
+                                    <TextBlock Classes="setting-title" Text="{l:T 'Use installed formatters'}" />
+                                    <TextBlock Classes="setting-desc" Text="{l:T 'When a formatter such as Prettier or clang-format is installed, it formats the languages it covers. Otherwise the built-in formatter runs.'}" />
+                                </StackPanel>
+                                <ToggleSwitch IsChecked="{Binding UseExternalFormatters}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" IsVisible="{Binding CanUseExternalTools}">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto" Margin="20,16">
+                                <StackPanel Spacing="4" Margin="0,0,16,0">
+                                    <TextBlock Text="{l:T 'Installed formatters'}" Classes="h3" />
+                                    <TextBlock Classes="setting-desc" Text="{l:T 'Found on your PATH and in the usual tool folders.'}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="btn" Content="{l:T 'Check again'}" VerticalAlignment="Center"
+                                        Command="{Binding CheckToolsAgainCommand}" IsEnabled="{Binding !IsDetecting}" />
+                            </Grid>
+                            <Border Classes="divider" />
+                            <TextBlock Text="{l:T 'Looking for formatters…'}" Classes="muted" FontSize="13"
+                                       Margin="20,18" IsVisible="{Binding IsDetecting}" />
+                            <TextBlock Text="{l:T 'No installed formatters found.'}" Classes="muted" FontSize="13"
+                                       Margin="20,18" IsVisible="{Binding HasNoTools}" />
+                            <ItemsControl ItemsSource="{Binding InstalledTools}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:FormatterRow">
+                                        <Border Padding="20,10" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="Medium"
+                                                               Foreground="{DynamicResource Fg.Primary}" />
+                                                    <TextBlock Text="{Binding Path}" FontSize="12" Classes="muted"
+                                                               TextTrimming="PrefixCharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding Version}" FontSize="12" Classes="muted"
+                                                           Margin="12,0,0,0" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card" IsVisible="{Binding CanUseExternalTools}">
+                        <StackPanel>
+                            <StackPanel Spacing="4" Margin="20,16,20,12">
+                                <TextBlock Text="{l:T 'Trusted folders'}" Classes="h3" />
+                                <TextBlock Classes="setting-desc" Text="{l:T 'Installed formatters may run code from these folders (for example Prettier config files and plugins).'}" />
+                            </StackPanel>
+                            <Border Classes="divider" />
+                            <TextBlock Text="{l:T 'No trusted folders.'}" Classes="muted" FontSize="13"
+                                       Margin="20,18" IsVisible="{Binding HasNoTrustedFolders}" />
+                            <ItemsControl ItemsSource="{Binding TrustedFormatFolders}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:FolderItem">
+                                        <Border Padding="20,10" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                <PathIcon Grid.Column="0" Width="16" Height="16" Margin="0,0,12,0"
+                                                          Data="{StaticResource Icon.Folder}" Foreground="{DynamicResource Fg.Muted}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Path}" FontSize="13" Foreground="{DynamicResource Fg.Primary}"
+                                                           VerticalAlignment="Center" TextTrimming="PrefixCharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                                                <Button Grid.Column="2" Classes="btn ghost icon" Command="{Binding RemoveCommand}"
+                                                        Margin="12,0,0,0" ToolTip.Tip="{l:T 'Stop trusting this folder'}">
+                                                    <PathIcon Data="{StaticResource Icon.Close}" />
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="card" IsVisible="{Binding CanUseExternalTools}">
+                        <StackPanel>
+                            <StackPanel Spacing="4" Margin="20,16,20,12">
+                                <TextBlock Text="{l:T 'Built-in only folders'}" Classes="h3" />
+                                <TextBlock Classes="setting-desc" Text="{l:T 'Files in these folders are formatted with the built-in formatter only.'}" />
+                            </StackPanel>
+                            <Border Classes="divider" />
+                            <TextBlock Text="{l:T 'No folders here.'}" Classes="muted" FontSize="13"
+                                       Margin="20,18" IsVisible="{Binding HasNoUntrustedFolders}" />
+                            <ItemsControl ItemsSource="{Binding UntrustedFormatFolders}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="vm:FolderItem">
+                                        <Border Padding="20,10" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                <PathIcon Grid.Column="0" Width="16" Height="16" Margin="0,0,12,0"
+                                                          Data="{StaticResource Icon.Folder}" Foreground="{DynamicResource Fg.Muted}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Path}" FontSize="13" Foreground="{DynamicResource Fg.Primary}"
+                                                           VerticalAlignment="Center" TextTrimming="PrefixCharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                                                <Button Grid.Column="2" Classes="btn ghost icon" Command="{Binding RemoveCommand}"
+                                                        Margin="12,0,0,0" ToolTip.Tip="{l:T 'Ask again for this folder'}">
+                                                    <PathIcon Data="{StaticResource Icon.Close}" />
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
                     </Border>
                 </StackPanel>

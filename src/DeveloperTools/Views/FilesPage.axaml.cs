@@ -98,6 +98,7 @@ public partial class FilesPage : UserControl
         {
             _vm.PropertyChanged -= OnViewModelPropertyChanged;
             _vm.DocumentLoaded -= OnDocumentLoaded;
+            _vm.GoToLineRequested -= OnGoToLine;
             _vm.Roots.CollectionChanged -= OnTreeChanged;
         }
 
@@ -106,6 +107,8 @@ public partial class FilesPage : UserControl
         {
             _vm.PropertyChanged += OnViewModelPropertyChanged;
             _vm.DocumentLoaded += OnDocumentLoaded;
+            if (this.IsAttachedToVisualTree())
+                _vm.GoToLineRequested += OnGoToLine;
             _vm.Roots.CollectionChanged += OnTreeChanged;
             Watch(_vm.Roots);
         }
@@ -114,6 +117,39 @@ public partial class FilesPage : UserControl
         OnDocumentLoaded(this, EventArgs.Empty);
         UpdateSummary();
         base.OnDataContextChanged(e);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (_vm is not null)
+        {
+            _vm.GoToLineRequested -= OnGoToLine;
+            _vm.GoToLineRequested += OnGoToLine;
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (_vm is not null)
+            _vm.GoToLineRequested -= OnGoToLine;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    /// <summary>"Go to line" on a formatting error: caret to the spot, scrolled into view, editor focused.</summary>
+    private void OnGoToLine(object? sender, (int Line, int Column) at)
+    {
+        if (_vm is null)
+            return;
+        if (!Editor.IsVisible)
+            _vm.ViewMode = ViewMode.Edit; // the editor is hidden in Preview mode
+        var document = Editor.Document;
+        var line = Math.Clamp(at.Line, 1, document.LineCount);
+        var column = Math.Clamp(at.Column, 1, document.GetLineByNumber(line).Length + 1);
+        Editor.TextArea.Caret.Location = new AvaloniaEdit.Document.TextLocation(line, column);
+        Editor.TextArea.Caret.BringCaretToView();
+        Editor.ScrollTo(line, column);
+        Editor.TextArea.Focus();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)

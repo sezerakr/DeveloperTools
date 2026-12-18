@@ -64,6 +64,7 @@ public partial class FilesPageViewModel : PageViewModel
         {
             OnPropertyChanged(nameof(EditorFontSize));
             OnPropertyChanged(nameof(WordWrap));
+            OnFormatSettingsChanged();
             if (FolderSignature() != _folderSignature)
                 await RefreshAsync();
         };

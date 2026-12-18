@@ -38,7 +38,7 @@ public partial class MainWindowViewModel : ObservableObject
             if (Updates.State == UpdateState.Installed)
                 UpdateHint = Updates.Status;
         };
-        Settings = new SettingsPageViewModel(settings, dialogs, Updates);
+        Settings = new SettingsPageViewModel(settings, dialogs, Updates, External);
         Settings.RestartRequested += (_, _) => RestartRequested?.Invoke(this, EventArgs.Empty);
         Settings.QuitRequested += (_, _) => QuitRequested?.Invoke(this, EventArgs.Empty);
         Markdown.OpenSettingsRequested += (_, _) => ShowSettings();
@@ -48,6 +48,13 @@ public partial class MainWindowViewModel : ObservableObject
         _currentPage = settings.Current.FavoriteTools.Count > 0 ? Home : Markdown;
         _commands = BuildCommands();
     }
+
+    private ExternalFormatters? _external;
+
+    /// <summary>The one installed-formatter finder (cached detection), shared by the Files and Settings pages; null in the browser.</summary>
+    private ExternalFormatters? External => OperatingSystem.IsBrowser()
+        ? null
+        : _external ??= new ExternalFormatters(new ProcessRunner(), ToolEnvironment.Current);
 
     private SnippetService? _snippets;
     private SnippetService Snippets => _snippets ??= new SnippetService();
@@ -102,8 +109,18 @@ public partial class MainWindowViewModel : ObservableObject
         if (CurrentToolKey is { } key)
             Home.Toggle(key);
     }
-    public FilesPageViewModel Files => _files ??= new FilesPageViewModel(_settings, _dialogs,
-        OperatingSystem.IsBrowser() ? null : new ExternalFormatters(new ProcessRunner(), ToolEnvironment.Current));
+    public FilesPageViewModel Files => _files ?? CreateFiles();
+
+    private FilesPageViewModel CreateFiles()
+    {
+        _files = new FilesPageViewModel(_settings, _dialogs, External);
+        _files.OpenFormatterSettingsRequested += (_, _) =>
+        {
+            Settings.ShowFormatting();
+            CurrentPage = Settings;
+        };
+        return _files;
+    }
     public JsonPageViewModel Json => _json ??= new JsonPageViewModel(_settings, _dialogs, Snippets);
     public DiffPageViewModel Diff => _diff ??= new DiffPageViewModel(_settings, _dialogs);
     public RegexPageViewModel Regex => _regex ??= new RegexPageViewModel(_settings, _dialogs, Snippets);
@@ -285,6 +302,7 @@ public partial class MainWindowViewModel : ObservableObject
 
             new(Loc.T("Files: Open file"), Loc.T("Files"), "files open file load any", () => { Go(Files); Files.OpenExternalCommand.Execute(null); }, "Ctrl+O"),
             new(Loc.T("Files: Save"), Loc.T("Files"), "files save write file", () => { Go(Files); if (Files.SaveCommand.CanExecute(null)) Files.SaveCommand.Execute(null); }, "Ctrl+S"),
+            new(Loc.T("Files: Format document"), Loc.T("Files"), "files format document beautify indent prettify reindent", () => { Go(Files); _ = Files.FormatDocumentAsync(); }, "Shift+Alt+F"),
             new(Loc.T("Files: Add folder"), Loc.T("Files"), "files add folder explorer project", () => { Go(Files); Files.AddFolderCommand.Execute(null); }),
 
             new(Loc.T("Compare texts"), Loc.T("Diff"), "compare texts diff run compare", () => { Go(Diff); Diff.CompareCommand.Execute(null); }, "Ctrl+Enter"),

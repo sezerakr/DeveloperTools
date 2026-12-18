@@ -14,6 +14,7 @@
         <KeyBinding Gesture="Ctrl+N" Command="{Binding NewFileCommand}" />
         <KeyBinding Gesture="F5" Command="{Binding RefreshCommand}" />
         <KeyBinding Gesture="Ctrl+Shift+E" Command="{Binding ToggleExplorerCommand}" />
+        <KeyBinding Gesture="Shift+Alt+F" Command="{Binding FormatDocumentCommand}" />
     </UserControl.KeyBindings>
 
     <Grid x:Name="PageGrid" ColumnDefinitions="264,Auto,*">
@@ -160,8 +161,36 @@
                                    TextTrimming="PrefixCharacterEllipsis" ToolTip.Tip="{Binding CurrentFileDirectory}" />
                     </Grid>
 
-                    <!-- filled by the Format menu -->
-                    <ContentControl x:Name="FormatMenuHost" Grid.Column="2" VerticalAlignment="Center" />
+                    <!-- Format menu: text files only; stays but is disabled for read-only files -->
+                    <ContentControl x:Name="FormatMenuHost" Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0"
+                                    IsVisible="{Binding ShowFormatMenu}">
+                        <DropDownButton x:Name="FormatMenuButton" Classes="btn ghost" IsEnabled="{Binding CanOpenFormatMenu}"
+                                        Content="{l:T 'Format'}">
+                            <DropDownButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="{Binding FormatDocumentLabel}" InputGesture="Shift+Alt+F"
+                                              Command="{Binding FormatDocumentCommand}"
+                                              ToolTip.Tip="{Binding FormatDocumentTip}" />
+                                    <Separator />
+                                    <MenuItem Header="{l:T 'Indentation'}">
+                                        <MenuItem Header="{l:T 'Detect from file'}" ToggleType="Radio" GroupName="formatindent"
+                                                  IsChecked="{Binding IsIndentDetect}" />
+                                        <MenuItem Header="{l:T '2 spaces'}" ToggleType="Radio" GroupName="formatindent"
+                                                  IsChecked="{Binding IsIndent2}" />
+                                        <MenuItem Header="{l:T '4 spaces'}" ToggleType="Radio" GroupName="formatindent"
+                                                  IsChecked="{Binding IsIndent4}" />
+                                        <MenuItem Header="{l:T 'Tabs'}" ToggleType="Radio" GroupName="formatindent"
+                                                  IsChecked="{Binding IsIndentTab}" />
+                                    </MenuItem>
+                                    <Separator IsVisible="{Binding CanUseExternalTools}" />
+                                    <MenuItem Header="{l:T 'Use installed formatters'}" ToggleType="CheckBox"
+                                              IsChecked="{Binding UseExternalFormatters}" IsVisible="{Binding CanUseExternalTools}" />
+                                    <MenuItem Header="{l:T 'Installed formatters…'}" Command="{Binding OpenFormatterSettingsCommand}"
+                                              IsVisible="{Binding CanUseExternalTools}" />
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                    </ContentControl>
 
                     <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasDocument}">
                         <Border x:Name="ModeSwitch" Classes="segmented">
@@ -194,7 +223,7 @@
             <!-- notice: read-only file, too large, changed outside the app -->
             <Border x:Name="NoticeStrip" DockPanel.Dock="Top" Padding="14,7" Background="{DynamicResource Warning.Bg}"
                     BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
-                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
                     <PathIcon Data="{StaticResource Icon.Alert}" Width="14" Height="14" Margin="0,0,10,0"
                               Foreground="{DynamicResource Warning}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding Notice}" FontSize="12.5" TextWrapping="Wrap"
@@ -205,6 +234,11 @@
                     <Button Grid.Column="3" Classes="btn xs" Content="{l:T 'Keep my version'}"
                             Command="{Binding KeepMineCommand}" IsVisible="{Binding HasConflict}"
                             ToolTip.Tip="{l:T 'Keep the text here; saving overwrites the outside version'}" />
+                    <Button Grid.Column="4" Classes="btn xs" Margin="10,0,0,0" Content="{l:T 'Go to line'}"
+                            Command="{Binding GoToNoticeLineCommand}"
+                            IsVisible="{Binding NoticeLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <Button Grid.Column="5" Classes="btn xs" Margin="10,0,0,0" Content="{l:T 'Use built-in formatter'}"
+                            Command="{Binding FormatWithBuiltInCommand}" IsVisible="{Binding CanUseBuiltInInstead}" />
                 </Grid>
             </Border>
 
