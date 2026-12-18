@@ -130,4 +130,15 @@ public class FormatCoreTests
         Assert.Equal("\t", Formatters.OptionsFor("a\nb", "go", "detect").IndentUnit);
         Assert.Equal("\r\n", Formatters.OptionsFor("a\r\nb", "cs", "detect").NewLine);
     }
+
+    [Fact]
+    public void OnlyWhitespaceChanged_false_when_whitespace_between_word_chars_vanishes()
+    {
+        Assert.False(FormatCore.OnlyWhitespaceChanged("1 2", "12"));
+        Assert.False(FormatCore.OnlyWhitespaceChanged("\"a\" \"b\"", "\"a\"\"b\""));
+        Assert.False(FormatCore.OnlyWhitespaceChanged("a\nb", "ab"));
+        Assert.True(FormatCore.OnlyWhitespaceChanged("a {", "a{"));
+        Assert.True(FormatCore.OnlyWhitespaceChanged("a  b", "a b"));
+        Assert.True(FormatCore.OnlyWhitespaceChanged("a\nb", "a b"));
+    }
 }

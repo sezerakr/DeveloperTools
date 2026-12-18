@@ -89,4 +89,12 @@ public class JsonFormatterTests
     [Fact]
     public void Multiple_top_level_values_go_on_separate_lines() =>
         Assert.Equal("{}\n{\n  \"a\": 1\n}", F("{} {\"a\":1}"));
+
+    [Fact]
+    public void Missing_comma_does_not_glue_tokens()
+    {
+        Assert.Equal("[\n  1 2\n]", F("[1\n2]"));
+        Assert.Equal("[\n  \"a\" \"b\"\n]", F("[\"a\" \"b\"]"));
+        Assert.Equal("{\n  'a b': 1\n}", F("{'a b': 1}"));
+    }
 }

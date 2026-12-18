@@ -107,20 +107,28 @@ public static class FormatCore
         return text;
     }
 
-    /// <summary>True when the two texts are equal once all whitespace is removed (the formatter's safety check). It cannot detect whitespace changes inside string literals.</summary>
+    /// <summary>True when the two texts are equal once all whitespace is removed (the formatter's safety check), and whitespace between two word or quote characters was not removed entirely. It cannot detect whitespace changes inside string literals.</summary>
     public static bool OnlyWhitespaceChanged(string before, string after)
     {
         int i = 0, j = 0;
         while (true)
         {
+            var startBefore = i;
+            var startAfter = j;
             while (i < before.Length && char.IsWhiteSpace(before[i])) i++;
             while (j < after.Length && char.IsWhiteSpace(after[j])) j++;
+            // Whitespace between two word or quote characters must not disappear: that would glue two tokens together.
+            if (i > startBefore && j == startAfter && startBefore > 0 && i < before.Length
+                && IsGlueable(before[startBefore - 1]) && IsGlueable(before[i]))
+                return false;
             if (i == before.Length || j == after.Length)
                 return i == before.Length && j == after.Length;
             if (before[i++] != after[j++])
                 return false;
         }
     }
+
+    private static bool IsGlueable(char c) => char.IsAsciiLetterOrDigit(c) || c is '_' or '$' or '"' or '\'' or '`';
 
     /// <summary>One edit per changed hunk of lines, offsets into <paramref name="oldText"/>; null when the diff gives up (its internal time budget ran out).</summary>
     public static IReadOnlyList<TextEdit>? LineEdits(string oldText, string newText)

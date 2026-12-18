@@ -10,6 +10,8 @@ namespace DeveloperTools.Tools.Formatting;
 /// </summary>
 public sealed class JsonFormatter : IFormatter
 {
+    private static bool IsPunct(char c) => c is '{' or '}' or '[' or ']' or ',' or ':';
+
     public FormatResult Format(string text, FormatOptions options)
     {
         var s = text.Replace("\r\n", "\n").Replace('\r', '\n');
@@ -47,7 +49,7 @@ public sealed class JsonFormatter : IFormatter
                 for (var k = 0; k < depth; k++)
                     sb.Append(options.IndentUnit);
             }
-            else if (space && any)
+            else if (any && (space || (sb.Length > 0 && !IsPunct(sb[^1]) && t.Length > 0 && !IsPunct(t[0]))))
                 sb.Append(' ');
             pb = false;
             spaceNext = false;
