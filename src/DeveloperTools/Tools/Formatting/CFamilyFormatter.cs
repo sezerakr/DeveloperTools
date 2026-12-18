@@ -13,12 +13,21 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
 {
     public FormatResult Format(string text, FormatOptions options)
     {
+        var raw = FormatUnnormalized(text, options.IndentUnit, out var verbatim);
+        return raw.IsOk ? FormatResult.Ok(FormatCore.Normalize(raw.Text!, text, options.NewLine, verbatim)) : raw;
+    }
+
+    /// <summary>The re-indented text before <see cref="FormatCore.Normalize"/> (newlines are <c>\n</c>), with the 0-based lines that must be kept as they are.</summary>
+    internal FormatResult FormatUnnormalized(string text, string indentUnit, out HashSet<int> verbatim)
+    {
+        verbatim = [];
         var src = text.Replace("\r\n", "\n").Replace('\r', '\n');
         var tokens = CLexer.Tokenize(src, lang, out var error);
         if (error is { } failure)
             return failure;
-        var (formatted, verbatim) = new Reindenter(src, tokens, lang, options.IndentUnit).Run();
-        return FormatResult.Ok(FormatCore.Normalize(formatted, text, options.NewLine, verbatim));
+        var (formatted, lines) = new Reindenter(src, tokens, lang, indentUnit).Run();
+        verbatim = [.. lines];
+        return FormatResult.Ok(formatted);
     }
 
     private enum LineKind { Blank, Copy, Star, Preprocessor, Comment, Code }

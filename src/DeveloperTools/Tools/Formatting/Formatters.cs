@@ -19,6 +19,8 @@ public static class Formatters
         "dart" => new CFamilyFormatter(CLanguage.Dart),
         "json" or "jsonc" => new JsonFormatter(),
         "css" or "scss" or "less" => new CssFormatter(),
+        "xml" => new XmlFormatter(),
+        "html" or "htm" => new HtmlFormatter(),
         _ => null
     };
 

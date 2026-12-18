@@ -20,9 +20,17 @@ public sealed class CssFormatter : IFormatter
 
     public FormatResult Format(string text, FormatOptions options)
     {
+        var raw = FormatUnnormalized(text, options, out var verbatim);
+        return raw.IsOk ? FormatResult.Ok(FormatCore.Normalize(raw.Text!, text, options.NewLine, verbatim)) : raw;
+    }
+
+    /// <summary>The formatted text before <see cref="FormatCore.Normalize"/> (newlines are <c>\n</c>), with the 0-based lines that must be kept as they are.</summary>
+    internal FormatResult FormatUnnormalized(string text, FormatOptions options, out HashSet<int> verbatim)
+    {
         var s = text.Replace("\r\n", "\n").Replace('\r', '\n');
         var sb = new StringBuilder();
-        var verbatim = new HashSet<int>();
+        verbatim = [];
+        var lines = verbatim;
         var line = 0;
         var any = false;
 
@@ -43,7 +51,7 @@ public sealed class CssFormatter : IFormatter
                 if (c == '\n')
                 {
                     if (isVerbatim)
-                        verbatim.Add(line);
+                        lines.Add(line);
                     line++;
                 }
                 sb.Append(c);
@@ -420,7 +428,7 @@ public sealed class CssFormatter : IFormatter
             return Fail("Can't format: `{0}` opened on line {1} is never closed", stack[^1], s[stack[^1]].ToString());
 
         EndSegment('\0', s.Length - 1);
-        return FormatResult.Ok(FormatCore.Normalize(sb.ToString(), text, options.NewLine, verbatim));
+        return FormatResult.Ok(sb.ToString());
     }
 
     private static int CountNewlines(string s, int from, int to)
