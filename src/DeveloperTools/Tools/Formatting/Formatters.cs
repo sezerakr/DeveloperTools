@@ -6,6 +6,17 @@ public static class Formatters
     /// <summary>The built-in formatter for a highlighter language alias, or null when there is none.</summary>
     public static IFormatter? BuiltInFor(string? language, FileKind kind) => language switch
     {
+        "cs" => new CFamilyFormatter(CLanguage.CSharp),
+        "c" or "h" => new CFamilyFormatter(CLanguage.C),
+        "cpp" or "hpp" or "cc" or "c++" => new CFamilyFormatter(CLanguage.Cpp),
+        "java" => new CFamilyFormatter(CLanguage.Java),
+        "js" or "mjs" or "cjs" or "javascript" => new CFamilyFormatter(CLanguage.JavaScript),
+        "ts" or "typescript" => new CFamilyFormatter(CLanguage.TypeScript),
+        "kt" => new CFamilyFormatter(CLanguage.Kotlin),
+        "go" => new CFamilyFormatter(CLanguage.Go),
+        "rs" or "rust" => new CFamilyFormatter(CLanguage.Rust),
+        "swift" => new CFamilyFormatter(CLanguage.Swift),
+        "dart" => new CFamilyFormatter(CLanguage.Dart),
         _ => null
     };
 
