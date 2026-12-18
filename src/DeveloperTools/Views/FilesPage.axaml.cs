@@ -195,7 +195,8 @@ public partial class FilesPage : UserControl
         FileKind.Markdown => new MarkdownPreview(_vm!),
         FileKind.Image => new ImagePreview(_vm!, UpdateCaret),
         FileKind.Json => new JsonTreePreview(_vm!, (line, column) => OnGoToLine(this, (line, column))),
-        _ => null // the CSV table is added by a later task
+        FileKind.Csv => new CsvTablePreview(_vm!),
+        _ => null
     };
 
     private Control? PreviewFor(FileKind kind)
@@ -241,7 +242,7 @@ public partial class FilesPage : UserControl
         FindButton.IsVisible = showEditor;
         ApplyToolbarDensity(DocumentArea.Bounds.Width);
 
-        // Only the visible Markdown / JSON preview renders as the text changes.
+        // Only the visible Markdown / JSON / CSV preview renders as the text changes.
         foreach (var cached in _previews.Values)
         {
             var active = ReferenceEquals(cached, preview) && showPreview && !suppressed;
@@ -249,6 +250,8 @@ public partial class FilesPage : UserControl
                 markdown.IsActive = active;
             else if (cached is JsonTreePreview tree)
                 tree.IsActive = active;
+            else if (cached is CsvTablePreview table)
+                table.IsActive = active;
         }
 
         UpdateCaret();

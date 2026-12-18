@@ -584,5 +584,12 @@
   "Null": "Boş (null)",
   "Object": "Nesne",
   "Array": "Dizi",
-  "… {0} more": "… {0} tane daha"
+  "… {0} more": "… {0} tane daha",
+  "Edit cell": "Hücreyi düzenle",
+  "Add row below": "Altına satır ekle",
+  "Delete row": "Satırı sil",
+  "Add column right": "Sağına sütun ekle",
+  "Delete column": "Sütunu sil",
+  "This file has no rows.": "Bu dosyada satır yok.",
+  "Showing the first {0:N0} rows. Adding and deleting columns is off for a table cut off here.": "İlk {0:N0} satır gösteriliyor. Burada kesilen bir tabloda sütun ekleme ve silme kapalıdır."
 }
