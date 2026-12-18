@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Text;
 
 namespace DeveloperTools.Tools.Formatting;
@@ -54,33 +53,47 @@ public static class FormatCore
     }
 
     /// <summary>Trims trailing whitespace, collapses blank-line runs, and applies the newline style and the original's final-newline state.</summary>
-    public static string Normalize(string formatted, string original, string newLine)
+    /// <param name="verbatimLines">0-based indices of lines of <paramref name="formatted"/> whose line end falls inside a string literal.
+    /// They are never trimmed, and a run of blank lines containing any of them is left as is. The newline style still applies to them.</param>
+    public static string Normalize(string formatted, string original, string newLine, IReadOnlySet<int>? verbatimLines = null)
     {
         var lines = formatted.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        var sb = new StringBuilder(formatted.Length);
-        var pendingBlank = false;
-        var any = false;
-        foreach (var raw in lines)
+        bool Verbatim(int k) => verbatimLines is not null && verbatimLines.Contains(k);
+
+        var count = lines.Length;
+        // A final newline leaves an empty last element, which is not a line.
+        if (count > 0 && lines[^1].Length == 0 && !Verbatim(count - 1))
+            count--;
+
+        var output = new List<string>(count);
+        var i = 0;
+        while (i < count)
         {
-            var line = raw.TrimEnd();
-            if (line.Length == 0)
+            if (lines[i].Trim().Length != 0)
             {
-                pendingBlank = any;
+                output.Add(Verbatim(i) ? lines[i] : lines[i].TrimEnd());
+                i++;
                 continue;
             }
-            if (any)
+
+            var end = i;
+            var keep = false;
+            while (end < count && lines[end].Trim().Length == 0)
+                keep |= Verbatim(end++);
+            if (keep)
             {
-                sb.Append(newLine);
-                if (pendingBlank) sb.Append(newLine);
+                for (var k = i; k < end; k++)
+                    output.Add(Verbatim(k) ? lines[k] : "");
             }
-            sb.Append(line);
-            pendingBlank = false;
-            any = true;
+            else if (output.Count > 0 && end < count)
+                output.Add("");
+            i = end;
         }
 
-        if (any && original.Length > 0 && original[^1] is '\n' or '\r')
-            sb.Append(newLine);
-        return sb.ToString();
+        var text = string.Join(newLine, output);
+        if (output.Count > 0 && original.Length > 0 && original[^1] is '\n' or '\r')
+            text += newLine;
+        return text;
     }
 
     /// <summary>True when the two texts are equal once all whitespace is removed (the formatter's safety check).</summary>
@@ -98,7 +111,7 @@ public static class FormatCore
         }
     }
 
-    /// <summary>One edit per changed hunk of lines, offsets into <paramref name="oldText"/>; null if the diff timed out.</summary>
+    /// <summary>One edit per changed hunk of lines, offsets into <paramref name="oldText"/>; null when the diff gives up (its internal time budget ran out).</summary>
     public static IReadOnlyList<TextEdit>? LineEdits(string oldText, string newText)
     {
         // DiffEngine.SplitLines drops terminators, so split here keeping them for exact offsets.
@@ -117,7 +130,7 @@ public static class FormatCore
             return r;
         }
 
-        var (delA, insB, timedOut) = DiffEngine.LineDiff(Ids(a, oldText), Ids(b, newText), Stopwatch.StartNew());
+        var (delA, insB, timedOut) = DiffEngine.LineDiff(Ids(a, oldText), Ids(b, newText));
         if (timedOut)
             return null;
 

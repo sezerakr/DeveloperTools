@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using DeveloperTools.Tools;
 using DeveloperTools.Tools.Formatting;
@@ -30,6 +31,25 @@ public class FormatCoreTests
     [Fact]
     public void Normalize_uses_given_newline() =>
         Assert.Equal("a\r\nb\r\n", FormatCore.Normalize("a\nb\n", "a\r\nb\r\n", "\r\n"));
+
+    [Fact]
+    public void Normalize_keeps_trailing_whitespace_on_verbatim_lines() =>
+        Assert.Equal("s = \"a  \n b\";\n", FormatCore.Normalize("s = \"a  \n b\";  \n", "x\n", "\n", new HashSet<int> { 0 }));
+
+    [Fact]
+    public void Normalize_does_not_collapse_blank_lines_inside_verbatim_range() =>
+        Assert.Equal("s = \"a\n\n \n\nb\";\n",
+            FormatCore.Normalize("s = \"a\n\n \n\nb\";\n", "x\n", "\n", new HashSet<int> { 0, 1, 2, 3 }));
+
+    [Fact]
+    public void LineEdits_handle_lone_cr()
+    {
+        const string oldText = "a\rb\rc", newText = "a\rB\rc";
+        var result = oldText;
+        foreach (var e in FormatCore.LineEdits(oldText, newText)!.OrderByDescending(e => e.Offset))
+            result = result.Remove(e.Offset, e.Length).Insert(e.Offset, e.Text);
+        Assert.Equal(newText, result);
+    }
 
     [Fact]
     public void OnlyWhitespaceChanged_true_for_reindent() =>
