@@ -171,4 +171,41 @@ public class JsonTreeEditorTests
         Assert.Equal(JsonTreeClickAction.None, JsonTreeEditorViewModel.DecideClick(Find(editor.Roots, "$.z"), "ValueText", 2, false));
         Assert.Equal(JsonTreeClickAction.None, JsonTreeEditorViewModel.DecideClick(Find(editor.Roots, "$"), "KeyText", 2, false)); // the root has no name
     }
+
+    [Fact]
+    public void Reset_gives_the_next_file_fresh_rows()
+    {
+        var buffer = new Buffer("{\"a\": {\"x\": 1}}");
+        var editor = buffer.NewEditor();
+        editor.Refresh();
+        Find(editor.Roots, "$.a").IsExpanded = true;
+
+        buffer.Text = "{\"a\": {\"y\": 2}}"; // another file with the same paths
+        editor.Reset();
+        editor.Refresh();
+
+        Assert.False(Find(editor.Roots, "$.a").IsExpanded);
+        Assert.True(Find(editor.Roots, "$").IsExpanded);
+        Assert.Null(editor.SelectedNode);
+    }
+
+    [Fact]
+    public void Unchanged_string_or_key_applies_no_edit()
+    {
+        var buffer = new Buffer("{\"caf\u00e9\": \"caf\u00e9 \\/ x\", \"b\": \"\\u00e9\"}");
+        buffer.Text = buffer.Text.Replace("\\u00e9", "\u00e9"); // literal é in the key and first value, a \/ escape kept
+        var raw = buffer.Text;
+        var editor = buffer.NewEditor();
+        editor.Refresh();
+
+        var value = Find(editor.Roots, "$['caf\u00e9']");
+        Assert.Equal("caf\u00e9 / x", value.EditText);
+        Assert.True(editor.TryEditValue(value.Span, value.EditText));
+        Assert.True(editor.Rename(value.Span, "caf\u00e9"));
+        Assert.Equal(0, buffer.Applied);
+        Assert.Equal(raw, buffer.Text);
+
+        Assert.True(editor.TryEditValue(value.Span, "changed"));
+        Assert.Equal(1, buffer.Applied);
+    }
 }

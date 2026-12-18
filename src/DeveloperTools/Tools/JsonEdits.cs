@@ -146,6 +146,21 @@ public static class JsonEdits
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         });
 
+    /// <summary>The text of a string node without quotes and escapes; null when it is not a string or cannot be read.</summary>
+    public static string? DecodeString(string text, JsonSpanNode node)
+    {
+        if (node.Kind != JsonNodeKind.String) return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(text.Substring(node.ValueStart, node.ValueLength));
+            return doc.RootElement.GetString();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
     public static string Apply(string text, TextEdit edit) =>
         string.Concat(text.AsSpan(0, edit.Offset), edit.Text, text.AsSpan(edit.Offset + edit.Length));
 

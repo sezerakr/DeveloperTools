@@ -218,6 +218,12 @@ public partial class JsonTreePreview : UserControl
     /// <summary>One press decides one action (<see cref="JsonTreeEditorViewModel.DecideClick"/>): a bool toggles on the first click only.</summary>
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (e.GetCurrentPoint(Tree).Properties.IsRightButtonPressed && NodeOf(e.Source) is { } target)
+        {
+            // A right-click does not select in the TreeView: the menu acts on the selection, so select the row under the pointer first.
+            _editor.SelectedNode = target;
+            return;
+        }
         if (!e.GetCurrentPoint(Tree).Properties.IsLeftButtonPressed || e.Source is not Control { Name: { } part } || NodeOf(e.Source) is not { } node)
             return;
         var action = JsonTreeEditorViewModel.DecideClick(node, part, e.ClickCount, _files.IsReadOnly);

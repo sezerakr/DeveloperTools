@@ -19,6 +19,7 @@ public sealed partial class JsonEditNode : ObservableObject
     private readonly bool _isMore;
     private List<JsonEditNode>? _children;
     private string _text;
+    private bool _undecodable;
 
     internal JsonEditNode(JsonSpanNode span, string text, HashSet<string> expanded, bool isMore = false)
     {
@@ -65,7 +66,7 @@ public sealed partial class JsonEditNode : ObservableObject
     public bool IsBool => !_isMore && Span.Kind is JsonNodeKind.True or JsonNodeKind.False;
     public bool HasMemberName => !_isMore && Span.KeyStart >= 0;
     /// <summary>Booleans toggle with a click and null changes through Change type; neither has an edit box.</summary>
-    public bool CanEditValue => !_isMore && !IsContainer && !IsBool && Span.Kind != JsonNodeKind.Null;
+    public bool CanEditValue => !_isMore && !IsContainer && !IsBool && !_undecodable && Span.Kind != JsonNodeKind.Null;
 
     public IReadOnlyList<JsonEditNode> Children => _children ??= Build(null);
 
@@ -101,7 +102,9 @@ public sealed partial class JsonEditNode : ObservableObject
             default:
                 var raw = text.Substring(span.ValueStart, span.ValueLength);
                 Preview = raw.Length > 120 ? raw[..118] + "…" + (span.Kind == JsonNodeKind.String ? "\"" : "") : raw;
-                EditText = span.Kind == JsonNodeKind.String ? Decode(raw) : raw;
+                var decoded = span.Kind == JsonNodeKind.String ? Decode(raw) : raw;
+                _undecodable = decoded is null;
+                EditText = decoded ?? "";
                 KindName = span.Kind switch
                 {
                     JsonNodeKind.String => "string",
@@ -167,7 +170,7 @@ public sealed partial class JsonEditNode : ObservableObject
         return true;
     }
 
-    private static string Decode(string raw)
+    private static string? Decode(string raw)
     {
         try
         {
@@ -176,7 +179,7 @@ public sealed partial class JsonEditNode : ObservableObject
         }
         catch (JsonException)
         {
-            return raw.Length >= 2 ? raw[1..^1] : raw;
+            return null; // not readable as JSON text: left alone rather than rewritten
         }
     }
 }
@@ -236,6 +239,8 @@ public sealed partial class JsonTreeEditorViewModel(Func<string> getText, Action
         _selectedPath = null;
         _started = false;
         _lastText = null;
+        SelectedNode = null;
+        Roots = []; // rows keep their own expansion and edit state: the next file starts from new ones
     }
 
     /// <summary>Re-parses the text. A parse error replaces the tree with <see cref="Error"/>; expansion and selection are kept by path.</summary>
@@ -301,6 +306,9 @@ public sealed partial class JsonTreeEditorViewModel(Func<string> getText, Action
     {
         if (!Fresh(node, out var text, out var current) || !SameType(current.Kind, node.Kind))
             return false;
+        if (current.Kind == JsonNodeKind.String && JsonEdits.DecodeString(text, current) is { } decoded
+            && string.Equals(decoded, input, StringComparison.Ordinal))
+            return true; // unchanged: re-quoting would rewrite escapes and non-ASCII characters
         return JsonEdits.SetValue(current, input) is { } edit && Commit(text, edit);
     }
 
