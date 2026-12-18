@@ -48,6 +48,18 @@ Explorer or delete it; changing the extension warns you first. In the browser yo
 
 ![Editing release notes with a live preview](docs/screenshots/markdown.png)
 
+### Files: view and edit any developer file
+
+Open a file or add a folder and browse it in an explorer, then read and edit the file with syntax highlighting.
+Markdown gets a live preview, JSON and JSONC an editable tree (comments are kept), CSV an editable table
+(`,` `;` and tab separated, and old Windows code pages such as Windows-1254 are saved back byte for byte), and images a preview.
+If a file changes on disk while it is open, you're asked whether to reload it.
+
+The **Format** menu (Shift+Alt+F) tidies the current file in one undoable step. Built-in formatters cover HTML, XML,
+JSON/JSONC, CSS/SCSS/LESS and SQL, plus a re-indenter for C-family languages. In the desktop app, tools you have
+installed are used when they are found: CSharpier, clang-format, Prettier, gofmt, rustfmt, Ruff or Black, and shfmt.
+Because those programs run code from your project's configuration, you are asked once per folder whether to trust it.
+
 ### Regex: test patterns against real text
 
 Type a .NET regular expression and every match lights up in your sample text while you type. The side panel
