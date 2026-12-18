@@ -81,4 +81,11 @@ public static class CsvGridLayout
     /// <summary>The width of the row-number gutter for the given number of rows.</summary>
     public static double GutterWidth(int rowCount, double charWidth) =>
         Math.Max(36, rowCount.ToString().Length * charWidth + 2 * CellPadding);
+
+    /// <summary>
+    /// What the context menu acts on. A right-click targets exactly what is under the pointer: a cell (both set), a
+    /// row number (row only), or nothing (empty space: both -1). Opened from the keyboard it uses the selection.
+    /// </summary>
+    public static (int Row, int Column) MenuTarget((int Row, int Column)? hit, bool fromPointer, int selectedRow, int selectedColumn) =>
+        !fromPointer ? (selectedRow, selectedColumn) : hit is { } h ? (h.Row, h.Column) : (-1, -1);
 }

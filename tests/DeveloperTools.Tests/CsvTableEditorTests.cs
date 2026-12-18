@@ -79,6 +79,58 @@ public class CsvTableEditorTests
     }
 
     [Fact]
+    public void Same_shape_change_then_SetCell_applies_nothing()
+    {
+        var buffer = new Buffer("a,b\n1,2\n3,4\n");
+        var vm = buffer.NewEditor();
+        vm.Refresh();
+
+        buffer.Text = "a,b\n7,8\n3,4\n"; // e.g. an undo or an edit in the text pane: same rows and columns
+        Assert.False(vm.SetCell(1, 0, "x"));
+        Assert.Equal(0, buffer.Applied);
+        Assert.Equal("a,b\n7,8\n3,4\n", buffer.Text);
+        Assert.Equal("7", Cell(vm, 1, 0)); // refreshed
+
+        Assert.True(vm.SetCell(1, 0, "x")); // now it was what the user saw
+        Assert.Equal(1, buffer.Applied);
+    }
+
+    [Theory]
+    [InlineData("DeleteRow")]
+    [InlineData("AddRow")]
+    [InlineData("DeleteColumn")]
+    [InlineData("AddColumn")]
+    public void Same_shape_change_then_row_and_column_operations_apply_nothing(string operation)
+    {
+        var buffer = new Buffer("a,b\n1,2\n3,4\n");
+        var vm = buffer.NewEditor();
+        vm.Refresh();
+        buffer.Text = "a,b\n1,2\n3,5\n"; // same rows and columns, other content
+
+        var applied = operation switch
+        {
+            "DeleteRow" => vm.DeleteRow(2),
+            "AddRow" => vm.AddRow(2),
+            "DeleteColumn" => vm.DeleteColumn(1),
+            _ => vm.AddColumn(1)
+        };
+
+        Assert.False(applied);
+        Assert.Equal(0, buffer.Applied);
+        Assert.Equal("a,b\n1,2\n3,5\n", buffer.Text);
+        Assert.Equal("5", Cell(vm, 2, 1)); // refreshed
+    }
+
+    [Fact]
+    public void Menu_targets_what_is_under_the_pointer()
+    {
+        Assert.Equal((-1, -1), CsvGridLayout.MenuTarget(null, fromPointer: true, selectedRow: 3, selectedColumn: 2)); // empty space
+        Assert.Equal((4, 1), CsvGridLayout.MenuTarget((4, 1), true, 3, 2));
+        Assert.Equal((4, -1), CsvGridLayout.MenuTarget((4, -1), true, 3, 2)); // row number: row only
+        Assert.Equal((3, 2), CsvGridLayout.MenuTarget(null, fromPointer: false, 3, 2)); // keyboard: the selection
+    }
+
+    [Fact]
     public void Stale_edit_when_the_column_count_changed_is_ignored()
     {
         var buffer = new Buffer("a,b\n1,2\n");
@@ -226,7 +278,7 @@ public class CsvTableEditorTests
         Assert.True(vm.Table!.Truncated);
         Assert.Equal(CsvReader.MaxRows, vm.Table.Records.Count);
         Assert.NotNull(vm.Note);
-        Assert.Contains("10,000", vm.Note);
+        Assert.Contains(CsvReader.MaxRows.ToString("N0", DeveloperTools.Localization.Loc.Culture), vm.Note);
         Assert.False(vm.CanEditColumns);
 
         var small = new Buffer("a,b\n1,2\n").NewEditor();

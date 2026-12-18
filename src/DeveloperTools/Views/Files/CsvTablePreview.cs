@@ -30,6 +30,9 @@ public sealed class CsvTablePreview : UserControl
     private readonly Border _noteStrip;
     private readonly DispatcherTimer _timer;
     private readonly MenuItem _menuEdit, _menuAddRow, _menuDeleteRow, _menuAddColumn, _menuDeleteColumn;
+    private bool _menuFromPointer;
+    private (int Row, int Column)? _menuHit;
+    private (int Row, int Column) _menuTarget = (-1, -1);
     private bool _editing;
     private int _editRow, _editColumn;
     private bool _syncingBars;
@@ -85,11 +88,19 @@ public sealed class CsvTablePreview : UserControl
         };
         _canvas.ContextMenu = menu;
         menu.Opening += (_, _) => UpdateMenu();
-        _menuEdit.Click += (_, _) => BeginEditSelected(null);
-        _menuAddRow.Click += (_, _) => { if (_editor.SelectedRow >= 0) _editor.AddRow(_editor.SelectedRow); };
-        _menuDeleteRow.Click += (_, _) => { if (_editor.SelectedRow >= 0) _editor.DeleteRow(_editor.SelectedRow); };
-        _menuAddColumn.Click += (_, _) => { if (_editor.SelectedColumn >= 0) _editor.AddColumn(_editor.SelectedColumn); };
-        _menuDeleteColumn.Click += (_, _) => { if (_editor.SelectedColumn >= 0) _editor.DeleteColumn(_editor.SelectedColumn); };
+        _menuEdit.Click += (_, _) =>
+        {
+            if (_menuTarget.Row >= 0 && _menuTarget.Column >= 0)
+            {
+                _editor.SelectedRow = _menuTarget.Row;
+                _editor.SelectedColumn = _menuTarget.Column;
+                BeginEditSelected(null);
+            }
+        };
+        _menuAddRow.Click += (_, _) => { if (_menuTarget.Row >= 0) _editor.AddRow(_menuTarget.Row); };
+        _menuDeleteRow.Click += (_, _) => { if (_menuTarget.Row >= 0) _editor.DeleteRow(_menuTarget.Row); };
+        _menuAddColumn.Click += (_, _) => { if (_menuTarget.Column >= 0) _editor.AddColumn(_menuTarget.Column); };
+        _menuDeleteColumn.Click += (_, _) => { if (_menuTarget.Column >= 0) _editor.DeleteColumn(_menuTarget.Column); };
 
         var surface = new Panel { Children = { _canvas, _box } };
         var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), ColumnDefinitions = new ColumnDefinitions("*,Auto") };
@@ -228,13 +239,19 @@ public sealed class CsvTablePreview : UserControl
             return;
         CommitEdit();
         _canvas.Focus();
-        if (_canvas.HitCell(point.Position) is not { } hit)
-            return;
+        var found = _canvas.HitCell(point.Position);
+        _menuFromPointer = point.Properties.IsRightButtonPressed;
+        _menuHit = found;
+        if (found is not { } hit)
+            return; // empty space: nothing is selected, and a right-click menu then has no target
 
         // The row number selects the row's cell in the current column; a right-click selects the cell under the
         // pointer first, so the menu acts on it.
         _editor.SelectedRow = hit.Row;
-        _editor.SelectedColumn = hit.Column >= 0 ? hit.Column : Math.Max(_editor.SelectedColumn, 0);
+        if (hit.Column >= 0)
+            _editor.SelectedColumn = hit.Column;
+        else if (_editor.SelectedColumn < 0)
+            _editor.SelectedColumn = 0;
         if (point.Properties.IsLeftButtonPressed && e.ClickCount == 2 && hit.Column >= 0)
             BeginEditSelected(null);
         e.Handled = point.Properties.IsLeftButtonPressed;
@@ -242,13 +259,15 @@ public sealed class CsvTablePreview : UserControl
 
     private void UpdateMenu()
     {
-        var hasCell = _editor.SelectedRow >= 0 && _editor.SelectedColumn >= 0;
-        var writable = hasCell && !_files.IsReadOnly;
-        _menuEdit.IsEnabled = writable && _editor.CanEditCell(_editor.SelectedRow, _editor.SelectedColumn);
-        _menuAddRow.IsEnabled = writable;
-        _menuDeleteRow.IsEnabled = writable;
-        _menuAddColumn.IsEnabled = writable && _editor.CanEditColumns;
-        _menuDeleteColumn.IsEnabled = writable && _editor.CanEditColumns;
+        _menuTarget = CsvGridLayout.MenuTarget(_menuHit, _menuFromPointer, _editor.SelectedRow, _editor.SelectedColumn);
+        _menuFromPointer = false; // the next menu opened from the keyboard uses the selection again
+        var (row, column) = _menuTarget;
+        var writable = !_files.IsReadOnly;
+        _menuEdit.IsEnabled = writable && _editor.CanEditCell(row, column);
+        _menuAddRow.IsEnabled = writable && row >= 0;
+        _menuDeleteRow.IsEnabled = writable && row >= 0;
+        _menuAddColumn.IsEnabled = writable && column >= 0 && _editor.CanEditColumns;
+        _menuDeleteColumn.IsEnabled = writable && column >= 0 && _editor.CanEditColumns;
     }
 
     // ------------------------------------------------------------------ keyboard
