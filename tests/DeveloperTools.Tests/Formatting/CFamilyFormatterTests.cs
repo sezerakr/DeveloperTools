@@ -545,7 +545,7 @@ public class CFamilyFormatterTests
         // A brace aligned inside parentheses, a one-line initializer one level in.
         ["class A\n{\n    void M()\n    {\n        foreach (var p in new[]\n                 {\n                     1, 2,\n                 })\n            Use(p);\n        var set = new HashSet<string>(Comparer)\n            { \"a\", \"b\" };\n    }\n}\n", CLanguage.CSharp, "    "],
         // clang-format: braced list at +4, constructor initializers aligned, lambda with aligned parameters, goto label.
-        ["static const int primes[] = {\n    2, 3, 5,\n    7, 11};\n\nWidget::Widget(int a, int b)\n    : base_(a, b),\n      size_(b) {\n  init();\n}\n\nvoid f() {\n  map.forEach(\n      [&](const Map<Key,\n                    Value>::value_type &kv) -> bool {\n        use(kv);\n        return true;\n      });\n}\n", CLanguage.Cpp, "  "],
+        ["static const int primes[] = {\n    2, 3, 5,\n    7, 11};\n\nWidget::Widget(int a, int b)\n    : base_(a,\n            b),\n      size_(b) {\n  init();\n}\n\nvoid f() {\n  map.forEach(\n      [&](const Map<Key,\n                    Value>::value_type &kv) -> bool {\n        use(kv);\n        return true;\n      });\n}\n", CLanguage.Cpp, "  "],
         ["int f(void)\n{\n\tif (x) goto out;\n\treturn 0;\nout:\n\treturn 1;\n}\n", CLanguage.C, "\t"],
         // IntelliJ's continuation indent inside an annotation array; a Rust closure's parameters aligned after `|`.
         ["@SuppressWarnings({\n        \"a\",\n        \"b\"\n})\nclass A {\n}\n", CLanguage.Java, "    "],
@@ -565,6 +565,29 @@ public class CFamilyFormatterTests
     [Fact]
     public void Aligned_continuation_that_aligns_with_nothing_is_fixed() =>
         Assert.Equal("var x = a\n    + b;\n", F("var x = a\n                 + b;\n", CLanguage.CSharp));
+
+    // ---- Review round 2 ----
+
+    [Fact]
+    public void Constructor_initializer_lists_keep_clang_format_alignment()
+    {
+        const string twoSpaces = "Widget::Widget(int a, int b, int c)\n    : a_(a),\n      b_(b),\n      c_(c) {\n  init();\n}\n";
+        Assert.Equal(twoSpaces, F(twoSpaces, CLanguage.Cpp, "  "));
+        const string fourSpacesAllman = "Widget::Widget(int a, int b, int c)\n    : a_(a),\n      b_(b),\n      c_(c)\n{\n    init();\n}\n";
+        Assert.Equal(fourSpacesAllman, F(fourSpacesAllman, CLanguage.Cpp));
+        // Flat input: initializers line up after the colon, never left of it.
+        Assert.Equal(fourSpacesAllman, F("Widget::Widget(int a, int b, int c)\n: a_(a),\nb_(b),\nc_(c)\n{\ninit();\n}\n", CLanguage.Cpp));
+        Assert.Equal(twoSpaces, F("Widget::Widget(int a, int b, int c)\n    : a_(a),\nb_(b),\nc_(c) {\ninit();\n}\n", CLanguage.Cpp, "  "));
+    }
+
+    [Fact]
+    public void Switch_expression_arm_after_a_multi_line_pattern_is_not_a_list_item()
+    {
+        const string cs = "static string D(string? l) => l switch\n{\n    \"go\" => \"\\t\",\n    \"js\" or \"mjs\"\n        or \"ts\" => \"  \",\n    _ => \"    \"\n};\n";
+        Assert.Equal(cs, F(cs, CLanguage.CSharp));
+        const string ternary = "var p = k switch\n{\n    1 => a ? b\n        : c,\n    _ => d\n};\n";
+        Assert.Equal(ternary, F(ternary, CLanguage.CSharp));
+    }
 
     // ---- Review round 1 ----
 

@@ -71,7 +71,7 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
         private readonly int[] _firstTok, _lastTok, _firstSig, _lastSig, _inside;
         private readonly LineKind[] _kind;
         private readonly string[] _old, _new, _fallback;
-        private readonly bool[] _isCont, _contLineRelative, _parenContext, _opened, _label;
+        private readonly bool[] _isCont, _contLineRelative, _parenContext, _opened, _label, _listItem;
         private readonly HashSet<int> _verbatim = [];
         private readonly Dictionary<int, bool> _starComments = [];
         private readonly List<Frame> _stack = [];
@@ -109,6 +109,7 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
             _parenContext = new bool[n];
             _opened = new bool[n];
             _label = new bool[n];
+            _listItem = new bool[n];
         }
 
         private static int[] Filled(int n)
@@ -457,16 +458,58 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
             {
                 var statementIndent = _new[_statement];
                 var candidate = Shift(_old[k], _old[_statement], statementIndent);
+                // A C/C++/Dart initializer list (`: a_(a),\n  b_(b),`): its items line up after the leading `:` / `,`
+                // of the line that started it, and never fall left of the declaration's continuation level.
+                var head = HeadLine(p);
+                var listIndent = (IsCOrCpp || _lang == CLanguage.Dart) && _isCont[head] && (_listItem[head] || Text(_firstSig[head]) is ":" or ",")
+                    ? ListItemIndent(head)
+                    : null;
                 if (candidate is not null && Width(candidate) >= Width(statementIndent) + Width(_unit)
-                    && (Width(candidate) <= Width(statementIndent) + ContinuationWidth || AlignsWithStatement(p, Width(candidate), false)))
+                    && (Width(candidate) <= Width(statementIndent) + ContinuationWidth
+                        || AlignsWithStatement(p, Width(candidate), false)
+                        || (head != p && AlignsWith(head, Width(candidate), false))
+                        || (listIndent is not null && Width(candidate) == Width(listIndent))))
                 {
                     _isCont[k] = true;
+                    _listItem[k] = listIndent is not null;
                     return candidate;
+                }
+                if (listIndent is not null)
+                {
+                    _isCont[k] = true;
+                    _listItem[k] = true;
+                    return listIndent;
                 }
             }
 
             _statement = k;
             return indent;
+        }
+
+        /// <summary>The line that opened the bracket closed last on <paramref name="line"/>, if that was an earlier line; else the line itself.</summary>
+        private int HeadLine(int line)
+        {
+            for (var t = _lastSig[line]; t >= 0 && t >= _firstSig[line]; t--)
+            {
+                if (_tokens[t].Kind != CTokenKind.Close)
+                    continue;
+                var openLine = _tokenLine[_match[t]];
+                return openLine < line ? Anchor(openLine) : line;
+            }
+            return line;
+        }
+
+        /// <summary>Where an item of a list started by a leading <c>:</c> / <c>,</c> (constructor initializers) and continued from <paramref name="line"/> goes: after its leading <c>:</c> / <c>,</c> / operator, else at its indent.</summary>
+        private string ListItemIndent(int line)
+        {
+            var first = _firstSig[line];
+            var next = NextSig(first);
+            if (next < 0 || _tokens[first].Kind != CTokenKind.Code || IsIdentChar(Text(first)[0]))
+                return _new[line];
+            var text = _lines[line];
+            var from = _tokens[first].Start - _lineStart[line];
+            var to = Math.Min(_tokens[next].Start - _lineStart[line], text.Length);
+            return _new[line] + new string(' ', Width(text.AsSpan(from, to - from)));
         }
 
         /// <summary>The line ends with <c>;</c>, <c>{</c>, <c>}</c> or a label colon.</summary>
