@@ -16,7 +16,7 @@ namespace DeveloperTools.Views.Files;
 /// intersect the viewport, each cell as one <see cref="FormattedText"/>. It owns the scroll offset and the geometry
 /// (see <see cref="CsvGridLayout"/>); selection and editing live in the view model and the host control.
 /// </summary>
-public sealed class CsvGridCanvas : Control
+public sealed class CsvGridCanvas : Control, IAutoScrollTarget
 {
     private const double FontSize = 12.5;
     private const int MaxDrawnChars = 200;
@@ -46,6 +46,11 @@ public sealed class CsvGridCanvas : Control
     public event EventHandler? ScrollChanged;
 
     public Vector Offset => _offset;
+
+    // Middle-click auto-scroll drives this custom scroller through the same offset the scroll bars use.
+    Vector IAutoScrollTarget.Offset { get => _offset; set => ScrollTo(value); }
+    Size IAutoScrollTarget.Extent => new(ColumnExtent, BodyExtent);
+    Size IAutoScrollTarget.Viewport => new(ColumnViewport, BodyViewport);
 
     public double[] ColumnWidths => _widths;
 

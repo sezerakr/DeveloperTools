@@ -37,6 +37,17 @@ public partial class MainView : UserControl
             _breakpointTimer.Stop();
             ApplyBreakpoint(_pendingWidth);
         };
+        // Middle-click auto-scroll for the whole app, installed on whichever top level hosts this view (window or browser page).
+        AttachedToVisualTree += (_, e) =>
+        {
+            if (TopLevel.GetTopLevel(this) is { } top)
+                AutoScroll.Install(top);
+        };
+        DetachedFromVisualTree += (_, e) =>
+        {
+            if (e.RootVisual is TopLevel top)
+                AutoScroll.Uninstall(top);
+        };
         SizeChanged += (_, e) =>
         {
             _pendingWidth = e.NewSize.Width;
