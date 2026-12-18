@@ -26,9 +26,12 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
     private sealed class Frame
     {
         public char Kind;
+        /// <summary>The line the bracket is on.</summary>
         public int Line;
+        /// <summary>The line its indent derives from: <see cref="Line"/>, or where the multi-line string that line ends started.</summary>
+        public int RefLine;
         public int Token;
-        /// <summary>A brace starting an expression (initializer list, object literal): members may sit one or two levels in, or aligned.</summary>
+        /// <summary>A brace starting an expression (initializer list, object literal): members one level in, or aligned (see Loose).</summary>
         public bool Tolerant;
         /// <summary>For a switch body: <c>case</c> labels sit at the switch's level (gofmt, Swift, clang-format's default).</summary>
         public bool CaseAtSwitchLevel;
@@ -73,6 +76,7 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
         private readonly Dictionary<int, bool> _starComments = [];
         private readonly List<Frame> _stack = [];
         private int _statement = -1;
+        private int _subExpression = -1, _subExpressionOf = -2;
         private int _prevCode = -1;
 
         public Reindenter(string src, IReadOnlyList<CToken> tokens, CLanguage lang, string unit)
@@ -265,14 +269,31 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
 
         private Frame? Context => _stack.Count > 0 ? _stack[^1] : null;
 
-        private bool InParens => Context is { Kind: '(' or '[' };
+        private bool InParens => Context is { Kind: '(' or '[' or '<' };
+
+        /// <summary>
+        /// The widest continuation indent kept as written: one level; two in Java and Kotlin (IntelliJ's default);
+        /// in C/C++ also clang-format's ContinuationIndentWidth of 4 columns (two levels in a 2-space file).
+        /// </summary>
+        private int ContinuationWidth =>
+            _lang is CLanguage.Java or CLanguage.Kotlin ? 2 * Width(_unit)
+            : IsCOrCpp ? Math.Max(Width(_unit), 4)
+            : Width(_unit);
+
+        /// <summary>For a line that starts inside a multi-line string or comment, the line where that token started.</summary>
+        private int Anchor(int line)
+        {
+            while (line >= 0 && _inside[line] >= 0 && _tokens[_inside[line]].Kind is CTokenKind.String or CTokenKind.BlockComment)
+                line = _tokenLine[_inside[line]];
+            return line;
+        }
 
         /// <summary>What a plain statement line would get here (used for comment lines).</summary>
         private string StatementIndent(int k)
         {
             var ctx = Context;
             if (InParens)
-                return AtLeast(k, ctx!.Line, ctx.Body);
+                return AtLeast(k, ctx!.RefLine, ctx.Body);
             if (ctx is { Tolerant: true })
                 return Loose(k, ctx);
             var indent = ctx?.Body ?? "";
@@ -281,18 +302,25 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
             return indent;
         }
 
-        /// <summary>Inside an initializer list or object literal: one or two levels in, or aligned under a token of the line above.</summary>
+        /// <summary>
+        /// Inside an initializer list or object literal: one level in (or the language's continuation width, see
+        /// <see cref="ContinuationWidth"/>), or aligned after an opener or operator of the line above.
+        /// </summary>
         private string Loose(int k, Frame ctx)
         {
-            var candidate = Shift(_old[k], _old[ctx.Line], _new[ctx.Line]);
+            var candidate = Shift(_old[k], _old[ctx.RefLine], _new[ctx.RefLine]);
             if (candidate is not null && Width(candidate) >= Width(ctx.Body)
-                && (Width(candidate) <= Width(ctx.Body) + Width(_unit) || AlignsWith(_prevCode, Width(candidate))))
+                && (Width(candidate) <= Width(ctx.OpenerIndent) + ContinuationWidth
+                    || AlignsWith(_prevCode, Width(candidate), false)))
                 return candidate;
             return ctx.Body;
         }
 
         /// <summary>Statements end with a semicolon, so a line after one that did not end a statement continues it.</summary>
         private bool SemicolonLanguage => _lang is CLanguage.C or CLanguage.Cpp or CLanguage.CSharp or CLanguage.Java or CLanguage.Dart;
+
+        /// <summary>Languages where an extra indent after a line that did not end a statement is kept as the author's continuation.</summary>
+        private bool AuthorContinuationLanguage => SemicolonLanguage || _lang == CLanguage.Rust;
 
         private bool IsCOrCpp => _lang is CLanguage.C or CLanguage.Cpp;
 
@@ -304,7 +332,7 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
             var p = _prevCode;
 
             // A line starting with a closer takes the level of the line that opened it.
-            if (_tokens[first].Kind == CTokenKind.Close)
+            if (_tokens[first].Kind == CTokenKind.Close || ClosesGeneric(first))
                 return ctx!.OpenerIndent;
 
             // A brace starting a line belongs to the line before it (Allman style, lambda bodies, `= [` collections).
@@ -313,11 +341,11 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
                 if (InParens)
                 {
                     // `Task.Run(() =>\n{`: the brace sits at the call's level, unless the author aligned it deeper.
-                    var aligned = Shift(_old[k], _old[ctx!.Line], _new[ctx.Line]);
-                    return aligned is not null && Width(aligned) >= Width(ctx.Body) ? aligned : _new[p];
+                    var aligned = Shift(_old[k], _old[ctx!.RefLine], _new[ctx.RefLine]);
+                    return aligned is not null && Width(aligned) >= Width(ctx.Body) ? aligned : _new[Anchor(p)];
                 }
                 if (_isCont[p] && _contLineRelative[p])
-                    return _new[p];
+                    return _new[Anchor(p)];
                 var statementIndent = _statement >= 0 ? _new[_statement] : ctx?.Body ?? "";
                 var candidate = _statement >= 0 ? Shift(_old[k], _old[_statement], statementIndent) : _old[k];
                 // A block after `case x:` is the case body (one level in); the brace at the label's level is kept too.
@@ -331,7 +359,7 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
 
             // Inside an unclosed ( or [ from an earlier line: at least one level deeper, alignment kept.
             if (InParens)
-                return AtLeast(k, ctx!.Line, ctx.Body);
+                return AtLeast(k, ctx!.RefLine, ctx.Body);
             if (ctx is { Tolerant: true })
                 return Loose(k, ctx);
 
@@ -356,8 +384,16 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
                 _statement = k;
                 _label[k] = true;
                 // At the class's level; an offset between that and the members (Google: one space) is kept.
-                var label = Shift(_old[k], _old[ctx.Line], _new[ctx.Line]);
+                var label = Shift(_old[k], _old[ctx.RefLine], _new[ctx.RefLine]);
                 return label is not null && Width(label) >= Width(ctx.OpenerIndent) && Width(label) < Width(ctx.Body) ? label : ctx.OpenerIndent;
+            }
+            if (_lang == CLanguage.Go && ctx is { Kind: '{', IsSwitch: false } && Word(first) is not null
+                && Text(NextSig(first)) == ":" && NextSig(first) == _lastSig[k])
+            {
+                // gofmt: a label sits one level left of the statement it labels.
+                _statement = k;
+                _label[k] = true;
+                return ctx.OpenerIndent;
             }
             if (Word(first) is { } name && name is not ("case" or "default") && Text(NextSig(first)) == ":" && NextSig(first) == _lastSig[k]
                 && SemicolonLanguage && ctx is not { IsSwitch: true })
@@ -382,6 +418,7 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
             {
                 _statement = k;
                 // Stacked C# usings share one level.
+                header = Anchor(header);
                 return headerKeyword == "using" && Keyword(first) == "using" ? _new[header] : _new[header] + _unit;
             }
 
@@ -392,23 +429,36 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
                 var statementIndent = _statement >= 0 ? _new[_statement] : indent;
                 var min = statementIndent + _unit;
                 var candidate = _statement >= 0 ? Shift(_old[k], _old[_statement], statementIndent) : null;
-                // Keep a continuation the author placed one or two levels deep (IntelliJ uses two) or aligned under
-                // a token of the line above or of the statement's first line; otherwise one level.
-                // Nested continuations (nested ternaries) may go up to two levels past the continuation line above.
-                var max = Math.Max(Width(min) + Width(_unit), _isCont[p] ? Width(_new[p]) + 2 * Width(_unit) : 0);
-                if (candidate is not null && Width(candidate) >= Width(min)
-                    && (Width(candidate) <= max || AlignsWithStatement(p, Width(candidate))))
-                    return candidate;
-                return min;
+                // One level (two in Java and Kotlin, IntelliJ's default; clang-format's 4 columns in C/C++); a nested
+                // ternary or pattern one level past the continuation line above; or aligned after an opener or operator of the line
+                // above or of the statement's first line. Anything else gets one level.
+                var startsWithOperator = _tokens[first].Kind == CTokenKind.Code && !IsIdentChar(Text(first)[0]);
+                // A continuation may also nest one level under the sub-expression it continues: a line starting with
+                // `?`, `:` or `=>` (ternary branch, expression body), or the line after a trailing `=` / `=>` / `->`.
+                var subExpression = _subExpressionOf == _statement ? _subExpression : -1;
+                var max = Math.Max(Width(statementIndent) + ContinuationWidth, subExpression >= 0 ? Width(_new[subExpression]) + ContinuationWidth : 0);
+                // C# patterns: `or` / `and` continuing a continuation line.
+                if (_lang == CLanguage.CSharp && Word(first) is "or" or "and" && _isCont[p])
+                    max = Math.Max(max, Width(_new[p]) + ContinuationWidth);
+                var result = candidate is not null && Width(candidate) >= Width(min)
+                             && (Width(candidate) <= max || AlignsWithStatement(p, Width(candidate), startsWithOperator))
+                    ? candidate
+                    : min;
+                if (Text(first) is "?" or ":" or "=>" || (lineRelative && !IsChainStart(first)))
+                {
+                    _subExpression = k;
+                    _subExpressionOf = _statement;
+                }
+                return result;
             }
 
             // `constinit T\n    name(…);`, `int a = 1,\n    b = 2;`: kept as the author continued it.
-            if (p >= 0 && SemicolonLanguage && _statement >= 0 && !_opened[p] && _tokens[first].Kind != CTokenKind.Open && !EndsStatement(p))
+            if (p >= 0 && AuthorContinuationLanguage && _statement >= 0 && !_opened[p] && _tokens[first].Kind != CTokenKind.Open && !EndsStatement(p))
             {
                 var statementIndent = _new[_statement];
                 var candidate = Shift(_old[k], _old[_statement], statementIndent);
                 if (candidate is not null && Width(candidate) >= Width(statementIndent) + Width(_unit)
-                    && (Width(candidate) <= Width(statementIndent) + 2 * Width(_unit) || AlignsWithStatement(p, Width(candidate))))
+                    && (Width(candidate) <= Width(statementIndent) + ContinuationWidth || AlignsWithStatement(p, Width(candidate), false)))
                 {
                     _isCont[k] = true;
                     return candidate;
@@ -454,42 +504,56 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
             return w;
         }
 
-        /// <summary>A token of <paramref name="line"/> starts at <paramref name="column"/> once that line has its new indent.</summary>
-        private bool AlignsWith(int line, int column)
+        /// <summary>
+        /// Once <paramref name="line"/> has its new indent, an alignment target of it starts at <paramref name="column"/>:
+        /// a token right after an opening bracket, after a binary operator, <c>=</c> or <c>=&gt;</c>, or after
+        /// <c>return</c>; with <paramref name="operators"/>, also an operator (<c>??</c> under <c>??</c>, <c>:</c> under <c>?</c>).
+        /// </summary>
+        private bool AlignsWith(int line, int column, bool operators)
         {
-            if (line < 0 || _firstSig[line] < 0)
+            if (line < 0 || _firstSig[line] < 0 || _kind[line] != LineKind.Code)
                 return false;
             var text = _lines[line];
             var col = Width(_new[line]) - Width(_old[line]);
             var pos = 0;
+            var previous = -1;
             for (var t = _firstSig[line]; t <= _lastSig[line] && t < _tokens.Count; t++)
             {
+                if (_tokens[t].Kind is CTokenKind.LineComment or CTokenKind.BlockComment)
+                    continue;
                 var offset = Math.Min(_tokens[t].Start - _lineStart[line], text.Length);
                 for (; pos < offset; pos++)
                     col += text[pos] == '\t' ? 4 : 1;
-                if (col == column)
-                    return true;
                 if (col > column)
                     return false;
+                if (col == column && (previous >= 0 ? IsAlignTarget(t, previous, operators) : operators && _tokens[t].Kind == CTokenKind.Code && IsOperator(t)))
+                    return true;
+                previous = t;
             }
             return false;
         }
 
-        /// <summary>A token of the statement's first line, of <paramref name="p"/>, or of a code line shortly before <paramref name="p"/> starts at <paramref name="column"/>.</summary>
-        private bool AlignsWithStatement(int p, int column)
+        private bool IsAlignTarget(int t, int previous, bool operators)
         {
-            if (AlignsWith(p, column))
+            var prev = _tokens[previous];
+            if (prev.Kind == CTokenKind.Open || Word(previous) == "return")
                 return true;
-            if (_statement < 0 || _statement > p)
-                return false;
-            if (AlignsWith(_statement, column))
+            if (prev.Kind == CTokenKind.Code && IsOperator(previous))
                 return true;
-            // The lines in between, at most a screenful back (long statements stay linear).
-            for (var line = Math.Max(_statement + 1, p - 24); line < p; line++)
-                if (_kind[line] == LineKind.Code && AlignsWith(line, column))
-                    return true;
-            return false;
+            return operators && _tokens[t].Kind == CTokenKind.Code && IsOperator(t);
         }
+
+        private bool IsChainStart(int t) => Text(t) is var text && (text.StartsWith('.') || text.StartsWith("?."));
+
+        private bool IsOperator(int t)
+        {
+            var text = Text(t);
+            return !IsIdentChar(text[0]) && (BinaryStart.Contains(text) || text is ":=");
+        }
+
+        /// <summary>An alignment target on the line above or on the statement's first line starts at <paramref name="column"/>.</summary>
+        private bool AlignsWithStatement(int p, int column, bool operators) =>
+            AlignsWith(p, column, operators) || (_statement >= 0 && _statement < p && AlignsWith(_statement, column, operators));
 
         /// <summary>The line leaves a bracket open that it opened itself.</summary>
         private bool LeavesOpen(int k)
@@ -507,30 +571,49 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
         {
             if (_firstTok[k] < 0)
                 return;
+            var anchor = Anchor(k);
             var firstNew = _stack.Count;
             var closedHeader = -1;
             for (var t = _firstTok[k]; t <= _lastTok[k]; t++)
             {
                 var tok = _tokens[t];
                 if (tok.Kind == CTokenKind.Open)
-                    _stack.Add(new Frame { Kind = _src[tok.Start], Line = k, Token = t, SavedStatement = _statement });
-                else if (tok.Kind == CTokenKind.Close)
+                    _stack.Add(new Frame { Kind = _src[tok.Start], Line = k, RefLine = anchor, Token = t, SavedStatement = _statement });
+                else if (tok.Kind == CTokenKind.Close || (t == _firstSig[k] && ClosesGeneric(t)))
                 {
+                    // A real closer also ends a multi-line generic list left open by mistake.
+                    while (tok.Kind == CTokenKind.Close && _stack[^1].Kind == '<')
+                        _stack.RemoveAt(_stack.Count - 1);
                     var closed = _stack[^1];
                     if (closed.Line < k)
-                        closedHeader = closed.Line;
+                        closedHeader = closed.RefLine;
                     _statement = closed.SavedStatement;
                     _stack.RemoveAt(_stack.Count - 1);
                     firstNew = Math.Min(firstNew, _stack.Count);
                 }
             }
-            if (_stack.Count <= firstNew)
+            var genericOpen = OpensGeneric(k);
+            if (_stack.Count <= firstNew && !genericOpen)
+            {
+                if (_stack.Count > 0 && _stack[^1].Kind == '<' && Text(_lastSig[k]).EndsWith(';'))
+                    _stack.RemoveAt(_stack.Count - 1);
                 return;
+            }
 
             // The brackets this line leaves open share one new level.
             _opened[k] = true;
+            if (_stack.Count <= firstNew)
+            {
+                // `function f<` (TS, Java, C#, Kotlin, Rust, Swift, Dart): the type list is indented like parentheses.
+                _stack.Add(new Frame
+                {
+                    Kind = '<', Line = k, RefLine = anchor, Token = _lastSig[k], SavedStatement = _statement,
+                    OpenerIndent = _new[anchor], Body = _new[anchor] + _unit
+                });
+                return;
+            }
             var f0 = _stack[firstNew];
-            var owner = _new[k];
+            var owner = _new[anchor];
             var enclosedByBrace = firstNew == 0 || _stack[firstNew - 1].Kind == '{';
             // A block brace ending a continued header indents from the header's first line:
             // `if (a &&\n    b) {` from the line that opened the parentheses, `if a &&\n\tb {` from the statement.
@@ -570,8 +653,28 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
             if (_tokens[t].Kind == CTokenKind.Open)
                 return true;
             var text = Text(t);
+            // `case 1: {` is a block.
+            if (text == ":" && Word(_firstSig[_tokenLine[brace]]) is "case" or "default")
+                return false;
             return _tokens[t].Kind == CTokenKind.Code && text[^1] is ',' or ':' or '?' or '=' && !text.EndsWith("=>");
         }
+
+        private bool GenericLanguage => _lang is CLanguage.TypeScript or CLanguage.Java or CLanguage.CSharp or CLanguage.Kotlin
+            or CLanguage.Rust or CLanguage.Swift or CLanguage.Dart;
+
+        /// <summary>The line ends with <c>name&lt;</c> (no space): a type parameter or argument list continues on the next lines.</summary>
+        private bool OpensGeneric(int k)
+        {
+            var last = _lastSig[k];
+            if (!GenericLanguage || last <= 0 || _tokens[last].Kind != CTokenKind.Code || Text(last) != "<")
+                return false;
+            var before = _tokens[last - 1];
+            return before.End == _tokens[last].Start && before.Kind == CTokenKind.Code && IsIdentChar(_src[before.Start]);
+        }
+
+        /// <summary>The token is a <c>&gt;</c> starting a line inside a multi-line generic list.</summary>
+        private bool ClosesGeneric(int t) =>
+            _stack.Count > 0 && _stack[^1].Kind == '<' && _tokens[t].Kind == CTokenKind.Code && _src[_tokens[t].Start] == '>';
 
         private bool IsNamespaceLike(int line)
         {
@@ -611,27 +714,21 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
                 return false;
             var open = _match[last];
             header = _tokenLine[open];
-            var t = _firstSig[header];
-            var afterCloser = false;
-            while (t >= 0 && _tokens[t].Kind == CTokenKind.Close)
-            {
-                t = NextSig(t);
-                afterCloser = true;
-            }
-            if (Word(t) == "else")
-                t = NextSig(t);
-            if (Word(t) == "await")
-                t = NextSig(t);
+            // The keyword right before the parentheses, at the start of its line, after `else` / `} else`, or starting
+            // an expression (Kotlin `val x = if (a)`, `return if (a)`, `-> if (a)`).
+            var t = PrevSig(open);
+            if (Word(t) is "await" or "constexpr")
+                t = PrevSig(t);
             keyword = Word(t);
             if (keyword is not ("if" or "for" or "foreach" or "while" or "using" or "lock" or "fixed"))
                 return false;
+            var before = PrevSig(t);
+            if (Word(before) == "await")
+                before = PrevSig(before);
             // `} while (x)` ends a do-while.
-            if (keyword == "while" && afterCloser)
+            if (keyword == "while" && IsClose(before, '}'))
                 return false;
-            t = NextSig(t);
-            if (Word(t) is "await" or "constexpr")
-                t = NextSig(t);
-            return t == open;
+            return before < 0 || Word(before) is "else" or "return" || Text(before) is "=" or "->";
         }
 
         /// <summary>The line's first word, skipping <c>await</c> (<c>await using</c>).</summary>
@@ -704,6 +801,18 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
                 if (Word(t) == word)
                     return true;
             return false;
+        }
+
+        /// <summary>The previous significant token on the same line, or -1.</summary>
+        private int PrevSig(int t)
+        {
+            if (t < 0)
+                return -1;
+            var line = _tokenLine[t];
+            for (var i = t - 1; i >= 0 && i >= _firstTok[line]; i--)
+                if (_tokens[i].Kind is CTokenKind.Code or CTokenKind.String or CTokenKind.Char or CTokenKind.Open or CTokenKind.Close)
+                    return i;
+            return -1;
         }
 
         /// <summary>The next significant token on the same line, or -1.</summary>

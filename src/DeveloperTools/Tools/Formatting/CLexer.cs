@@ -35,9 +35,12 @@ public static class CLexer
         private readonly List<CToken> _tokens = [];
         public FormatResult? Error;
 
-        // The last significant token, for telling a JS regex literal from a division.
+        // The last significant token (also inside interpolation holes), for telling a JS regex literal from a division.
         private CTokenKind _lastKind = CTokenKind.NewLine;
         private string _lastText = "";
+        private int _lastEnd;
+        private bool _lastClosesHeader; // `)` of `if (…)`, `while (…)`, `for (…)`: a regex may follow
+        private bool _lastNonNull;      // TS non-null `x!`: a division follows
 
         private bool IsJs => lang is CLanguage.JavaScript or CLanguage.TypeScript;
         private bool NestedComments => lang is CLanguage.Rust or CLanguage.Swift or CLanguage.Kotlin or CLanguage.Dart;
@@ -78,7 +81,7 @@ public static class CLexer
                 }
                 lineStart = false;
 
-                var literalEnd = TryScanLiteral(i, out var kind, inHole: false);
+                var literalEnd = TryScanLiteral(i, out var kind);
                 if (Error is not null)
                     break;
                 if (literalEnd > i)
@@ -109,7 +112,7 @@ public static class CLexer
                         break;
                     }
                     stack.RemoveAt(stack.Count - 1);
-                    Add(CTokenKind.Close, i, i + 1);
+                    Add(CTokenKind.Close, i, i + 1, open);
                     i++;
                     continue;
                 }
@@ -138,7 +141,7 @@ public static class CLexer
                 if (_tokens.Count > 0 && _tokens[^1] is { Kind: CTokenKind.Code } last && last.End == i && !IsIdent(s[last.Start]))
                 {
                     _tokens[^1] = last with { Length = last.Length + 1 };
-                    _lastText = s.Substring(last.Start, last.Length + 1);
+                    Note(CTokenKind.Code, i, i + 1);
                 }
                 else
                     Add(CTokenKind.Code, i, i + 1);
@@ -154,13 +157,39 @@ public static class CLexer
 
         private bool IsIdent(char c) => char.IsLetterOrDigit(c) || c == '_' || (c == '$' && lang != CLanguage.CSharp);
 
-        private void Add(CTokenKind kind, int start, int end)
+        private void Add(CTokenKind kind, int start, int end, int opener = -1)
         {
             _tokens.Add(new CToken(kind, start, end - start));
+            Note(kind, start, end, opener);
+        }
+
+        /// <summary>Remembers the last significant token; adjacent punctuation joins one run (<c>!</c> then <c>=</c> is <c>!=</c>).</summary>
+        private void Note(CTokenKind kind, int start, int end, int opener = -1)
+        {
             if (kind is CTokenKind.LineComment or CTokenKind.BlockComment or CTokenKind.NewLine or CTokenKind.Preprocessor)
                 return;
+            var text = kind is CTokenKind.Code or CTokenKind.Open or CTokenKind.Close ? s.Substring(start, end - start) : "";
+            var operandBefore = _lastEnd == start
+                                && ((_lastKind == CTokenKind.Code && _lastText.Length > 0 && IsIdent(_lastText[0]))
+                                    || (_lastKind == CTokenKind.Close && _lastText is ")" or "]"));
+            var joins = kind == CTokenKind.Code && !IsIdent(s[start]) && _lastKind == CTokenKind.Code && _lastEnd == start
+                        && _lastText.Length > 0 && !IsIdent(_lastText[0]);
+            _lastNonNull = !joins && text == "!" && operandBefore;
+            if (joins)
+                text = _lastText + text;
+            _lastClosesHeader = kind == CTokenKind.Close && text == ")" && opener >= 0 && WordBefore(opener) is "if" or "while" or "for" or "with";
             _lastKind = kind;
-            _lastText = kind is CTokenKind.Code or CTokenKind.Open or CTokenKind.Close ? s.Substring(start, end - start) : "";
+            _lastText = text;
+            _lastEnd = end;
+        }
+
+        private string WordBefore(int i)
+        {
+            var end = i;
+            while (end > 0 && char.IsWhiteSpace(s[end - 1])) end--;
+            var start = end;
+            while (start > 0 && IsIdent(s[start - 1])) start--;
+            return s.Substring(start, end - start);
         }
 
         private void Fail(string message, int offset, string? bracket = null)
@@ -227,7 +256,7 @@ public static class CLexer
         }
 
         /// <summary>Strings, chars and comments that start at <paramref name="i"/> with punctuation; returns the end, or <paramref name="i"/> when none starts here.</summary>
-        private int TryScanLiteral(int i, out CTokenKind kind, bool inHole)
+        private int TryScanLiteral(int i, out CTokenKind kind)
         {
             kind = CTokenKind.String;
             var c = s[i];
@@ -240,7 +269,7 @@ public static class CLexer
                 case '/' when next == '*':
                     kind = CTokenKind.BlockComment;
                     return ScanBlockComment(i);
-                case '/' when IsJs && !inHole && RegexAllowed():
+                case '/' when IsJs && RegexAllowed():
                     return ScanRegex(i);
                 case '"':
                     return ScanDoubleQuote(i, i);
@@ -294,10 +323,13 @@ public static class CLexer
         {
             if (_lastKind == CTokenKind.NewLine || _lastKind == CTokenKind.Open)
                 return true;
+            // After a block's `}` or an `if (…)` header a statement starts; after `)` / `]` of an expression it is a division.
+            if (_lastKind == CTokenKind.Close)
+                return _lastText == "}" || _lastClosesHeader;
             if (_lastKind != CTokenKind.Code || _lastText.Length == 0)
                 return false;
             if (!IsIdent(_lastText[0]))
-                return !_lastText.EndsWith("++") && !_lastText.EndsWith("--");
+                return !_lastNonNull && !_lastText.EndsWith("++") && !_lastText.EndsWith("--");
             return _lastText is "return" or "typeof" or "case" or "do" or "else" or "in" or "of" or "new" or "delete"
                 or "void" or "throw" or "instanceof" or "yield" or "await";
         }
@@ -553,27 +585,57 @@ public static class CLexer
         /// <summary>An interpolation hole: code up to the matching <paramref name="close"/>, which may contain strings and brackets.</summary>
         private int ScanHole(int stringStart, int k, char close)
         {
-            var depth = 0;
+            // The hole is code: track its tokens (for regex detection) and restore the outer state afterwards.
+            var saved = (_lastKind, _lastText, _lastEnd, _lastClosesHeader, _lastNonNull);
+            (_lastKind, _lastText, _lastEnd, _lastClosesHeader, _lastNonNull) = (CTokenKind.Open, "(", k, false, false);
+            var opens = new List<int>();
             while (k < s.Length)
             {
                 var c = s[k];
-                if (c == close && depth == 0)
-                    return k + 1;
-                if (c is '(' or '[' or '{')
-                    depth++;
-                else if (c is ')' or ']' or '}')
-                    depth--;
-                else if (!char.IsWhiteSpace(c) && !IsIdent(c))
+                if (c == close && opens.Count == 0)
                 {
-                    var end = TryScanLiteral(k, out _, inHole: true);
-                    if (Error is not null)
-                        return s.Length;
-                    if (end > k)
-                    {
-                        k = end;
-                        continue;
-                    }
+                    (_lastKind, _lastText, _lastEnd, _lastClosesHeader, _lastNonNull) = saved;
+                    return k + 1;
                 }
+                if (char.IsWhiteSpace(c))
+                {
+                    k++;
+                    continue;
+                }
+                if (c is '(' or '[' or '{')
+                {
+                    opens.Add(k);
+                    Note(CTokenKind.Open, k, k + 1);
+                    k++;
+                    continue;
+                }
+                if (c is ')' or ']' or '}')
+                {
+                    var opener = opens.Count > 0 ? opens[^1] : -1;
+                    if (opens.Count > 0)
+                        opens.RemoveAt(opens.Count - 1);
+                    Note(CTokenKind.Close, k, k + 1, opener);
+                    k++;
+                    continue;
+                }
+                if (IsIdent(c))
+                {
+                    var j = k;
+                    while (j < s.Length && IsIdent(s[j])) j++;
+                    Note(CTokenKind.Code, k, j);
+                    k = j;
+                    continue;
+                }
+                var end = TryScanLiteral(k, out var kind);
+                if (Error is not null)
+                    return s.Length;
+                if (end > k)
+                {
+                    Note(kind, k, end);
+                    k = end;
+                    continue;
+                }
+                Note(CTokenKind.Code, k, k + 1);
                 k++;
             }
             FailString(stringStart);

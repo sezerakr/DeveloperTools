@@ -545,10 +545,13 @@ public class CFamilyFormatterTests
         // A brace aligned inside parentheses, a one-line initializer one level in.
         ["class A\n{\n    void M()\n    {\n        foreach (var p in new[]\n                 {\n                     1, 2,\n                 })\n            Use(p);\n        var set = new HashSet<string>(Comparer)\n            { \"a\", \"b\" };\n    }\n}\n", CLanguage.CSharp, "    "],
         // clang-format: braced list at +4, constructor initializers aligned, lambda with aligned parameters, goto label.
-        ["static const int primes[] = {\n    2, 3, 5,\n    7, 11};\n\nWidget::Widget(int a, int b)\n    : base_(a,\n            b),\n      size_(b) {\n  init();\n}\n\nvoid f() {\n  map.forEach(\n      [&](const Map<Key,\n                    Value>::value_type &kv) -> bool {\n        use(kv);\n        return true;\n      });\n}\n", CLanguage.Cpp, "  "],
+        ["static const int primes[] = {\n    2, 3, 5,\n    7, 11};\n\nWidget::Widget(int a, int b)\n    : base_(a, b),\n      size_(b) {\n  init();\n}\n\nvoid f() {\n  map.forEach(\n      [&](const Map<Key,\n                    Value>::value_type &kv) -> bool {\n        use(kv);\n        return true;\n      });\n}\n", CLanguage.Cpp, "  "],
         ["int f(void)\n{\n\tif (x) goto out;\n\treturn 0;\nout:\n\treturn 1;\n}\n", CLanguage.C, "\t"],
+        // IntelliJ's continuation indent inside an annotation array; a Rust closure's parameters aligned after `|`.
+        ["@SuppressWarnings({\n        \"a\",\n        \"b\"\n})\nclass A {\n}\n", CLanguage.Java, "    "],
+        ["let f = |a: i32,\n         b: i32| a + b;\n", CLanguage.Rust, "    "],
         // An object literal aligned inside an argument list (old-school JS).
-        ["fn(chunk, { source: this.source,\n            line: this.line });\nvar s = a ?\n    b : c;\n", CLanguage.JavaScript, "  "],
+        ["fn(chunk, { source: this.source,\n            line: this.line });\nvar s = a ?\n  b : c;\n", CLanguage.JavaScript, "  "],
     ];
 
     [Theory]
@@ -562,6 +565,74 @@ public class CFamilyFormatterTests
     [Fact]
     public void Aligned_continuation_that_aligns_with_nothing_is_fixed() =>
         Assert.Equal("var x = a\n    + b;\n", F("var x = a\n                 + b;\n", CLanguage.CSharp));
+
+    // ---- Review round 1 ----
+
+    [Fact]
+    public void Regex_literals_inside_template_holes_and_after_headers_are_not_divisions()
+    {
+        Assert.True(Run("const s = `a ${x.replace(/\"/g, '\\\\\"')} b`;\n", CLanguage.JavaScript).IsOk);
+        Assert.True(Run("const s = `${x.replace(/\\(/g, \"\")}`;\n", CLanguage.JavaScript).IsOk);
+        Assert.True(Run("const s = `${a.replace(/}/g, \"\")}`;\n", CLanguage.JavaScript).IsOk);
+        Assert.True(Run("if (x) /[\"{]/.test(y);\n", CLanguage.JavaScript).IsOk);
+        Assert.True(Run("function f() {\n}\n/[\"{]/.test(y);\n", CLanguage.JavaScript).IsOk);
+        // TS non-null `!` then a division, not a regex.
+        Assert.True(Run("const h = arr.length! / 2; const s = \"/\";\n", CLanguage.TypeScript).IsOk);
+        Assert.True(Run("const h = (a + b) / 2; const s = \"/\";\n", CLanguage.JavaScript).IsOk);
+    }
+
+    [Fact]
+    public void Brackets_opened_after_a_multi_line_string_indent_from_the_strings_line()
+    {
+        const string js = "function f() {\n  return `a\nb`.split(\"\\n\").map((x) => {\n    return x;\n  });\n}\n";
+        Assert.Equal(js, F(js, CLanguage.JavaScript, "  "));
+        const string cs = "class A\n{\n    void M()\n    {\n        Use(\"\"\"\n            x\n            \"\"\", () =>\n        {\n            Go();\n        });\n    }\n}\n";
+        Assert.Equal(cs, F(cs, CLanguage.CSharp));
+        Assert.Equal(cs, F(cs.Replace("        {\n            Go();\n        });", "{\nGo();\n});"), CLanguage.CSharp));
+    }
+
+    [Fact]
+    public void Fixes_continuation_aligned_to_nothing_meaningful()
+    {
+        Assert.Equal("var x = a +\n    b;\n", F("var x = a +\n                b;\n", CLanguage.CSharp));
+        Assert.Equal("var result = source\n    .Where(x => x)\n    .ToList();\n",
+            F("var result = source\n        .Where(x => x)\n        .ToList();\n", CLanguage.CSharp));
+    }
+
+    [Fact]
+    public void Fixes_over_indented_object_literal_member() =>
+        Assert.Equal("const config = {\n  name: 1\n};\n", F("const config = {\n      name: 1\n};\n", CLanguage.JavaScript, "  "));
+
+    [Fact]
+    public void Fixes_over_indented_case_block_body() =>
+        Assert.Equal("switch (x)\n{\n    case 1: {\n        Foo();\n        break;\n    }\n}\n",
+            F("switch (x)\n{\n    case 1: {\n                Foo();\n        break;\n    }\n}\n", CLanguage.CSharp));
+
+    [Fact]
+    public void Go_labels_sit_one_level_left_of_their_statement()
+    {
+        const string go = "func f() {\nouter:\n\tfor {\n\t\tbreak outer\n\t}\n}\n";
+        Assert.Equal(go, F(go, CLanguage.Go, "\t"));
+        Assert.Equal(go, F("func f() {\n\touter:\n\tfor {\n\t\tbreak outer\n\t}\n}\n", CLanguage.Go, "\t"));
+    }
+
+    [Fact]
+    public void Kotlin_if_else_expression_bodies_are_indented()
+    {
+        const string kt = "val x = if (a)\n    b\nelse\n    c\n\nfun f(): Int {\n    return if (a)\n        1\n    else\n        2\n}\n";
+        Assert.Equal(kt, F(kt, CLanguage.Kotlin));
+        Assert.Equal(kt, F(kt.Replace("    b\n", "b\n"), CLanguage.Kotlin));
+    }
+
+    [Fact]
+    public void Multi_line_type_parameter_lists_are_indented_like_parentheses()
+    {
+        const string ts = "function f<\n  T,\n  U,\n>(a: T): U {\n  return a as unknown as U;\n}\n";
+        Assert.Equal(ts, F(ts, CLanguage.TypeScript, "  "));
+        Assert.Equal(ts, F("function f<\nT,\nU,\n>(a: T): U {\nreturn a as unknown as U;\n}\n", CLanguage.TypeScript, "  "));
+        // A comparison that ends a line is not a type list.
+        Assert.Equal("if (a <\n    b) {\n    c();\n}\n", F("if (a <\n    b) {\n    c();\n}\n", CLanguage.CSharp));
+    }
 
     // ---- Fixes ----
 
