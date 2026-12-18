@@ -17,6 +17,8 @@ public static class Formatters
         "rs" or "rust" => new CFamilyFormatter(CLanguage.Rust),
         "swift" => new CFamilyFormatter(CLanguage.Swift),
         "dart" => new CFamilyFormatter(CLanguage.Dart),
+        "json" or "jsonc" => new JsonFormatter(),
+        "css" or "scss" or "less" => new CssFormatter(),
         _ => null
     };
 
