@@ -94,6 +94,27 @@ public partial class FilesPageViewModel
 
     public string? FormatDocumentTip => FormatterName is null ? Loc.T("No formatter for this file type") : null;
 
+    /// <summary>
+    /// What a Tab keypress inserts in the editor: tabs (shown 4 wide) or N spaces. Makefiles and Go always use tabs; other
+    /// files follow the formatter's rule (the Format indent setting, else the file's own indentation, else the language default).
+    /// </summary>
+    public static (bool UseTabs, int Size) EditorIndent(string text, string? language, string? fileName, string formatIndentSetting)
+    {
+        var name = fileName is null ? "" : Path.GetFileName(fileName);
+        if (language is "go" or "makefile"
+            || name.Equals("Makefile", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("GNUmakefile", StringComparison.OrdinalIgnoreCase)
+            || name.EndsWith(".mk", StringComparison.OrdinalIgnoreCase))
+            return (true, 4);
+
+        var sample = text.Length > 200_000 ? text[..200_000] : text;
+        var unit = Formatters.OptionsFor(sample, language, formatIndentSetting).IndentUnit;
+        return unit.Contains('\t') ? (true, 4) : (false, Math.Max(1, unit.Length));
+    }
+
+    /// <summary>The indent for the open file, from its current text and the Format indent setting.</summary>
+    public (bool UseTabs, int Size) CurrentEditorIndent => EditorIndent(Document.Text, Language, CurrentFilePath, FormatIndent);
+
     /// <summary>Raised by "Installed formatters…": the window shows Settings, Formatting section.</summary>
     public event EventHandler? OpenFormatterSettingsRequested;
 

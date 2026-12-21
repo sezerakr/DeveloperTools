@@ -60,8 +60,7 @@ public partial class FilesPage : UserControl
         Editor.Options.EnableHyperlinks = false;
         Editor.Options.EnableEmailHyperlinks = false;
         Editor.Options.HighlightCurrentLine = true;
-        Editor.Options.ConvertTabsToSpaces = true;
-        Editor.Options.IndentationSize = 2;
+        ApplyEditorIndent();
         foreach (var margin in Editor.TextArea.LeftMargins)
             if (margin is AvaloniaEdit.Editing.LineNumberMargin)
                 margin.Margin = new Thickness(4, 0, 14, 0);
@@ -163,6 +162,9 @@ public partial class FilesPage : UserControl
             case nameof(FilesPageViewModel.Notice):
                 ApplyNotice();
                 break;
+            case nameof(FilesPageViewModel.FormatIndent):
+                ApplyEditorIndent();
+                break;
             case nameof(FilesPageViewModel.IsExplorerVisible):
                 ApplyExplorer();
                 break;
@@ -183,8 +185,17 @@ public partial class FilesPage : UserControl
         }
 
         ApplyEditorColors();
+        ApplyEditorIndent();
         ApplyLayout();
         ApplyNotice();
+    }
+
+    /// <summary>Tab inserts what the open file uses (tabs for Makefile/Go/tab-indented files, else N spaces).</summary>
+    private void ApplyEditorIndent()
+    {
+        var (useTabs, size) = _vm?.CurrentEditorIndent ?? (false, 4);
+        Editor.Options.ConvertTabsToSpaces = !useTabs;
+        Editor.Options.IndentationSize = size;
     }
 
     // ------------------------------------------------------------------ previews

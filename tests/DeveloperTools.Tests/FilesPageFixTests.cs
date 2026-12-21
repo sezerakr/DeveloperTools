@@ -284,4 +284,23 @@ public class FilesPageFixTests : IDisposable
 
         Assert.Contains("Reloaded", vm.StatusMessage);
     });
+
+    // ---------------------------------------------------------------- I4: the editor indents the way the file does
+
+    [Theory]
+    [InlineData("Makefile", "all:\n    echo hi\n", null, "detect", true, 4)]
+    [InlineData("build.mk", "all:\n    echo hi\n", null, "2", true, 4)]
+    [InlineData("main.go", "package a\n\nfunc A() {\n    x()\n}\n", "go", "detect", true, 4)]
+    [InlineData("A.cs", "class A\n{\n    int x;\n    void M()\n    {\n        x = 1;\n    }\n}\n", "cs", "detect", false, 4)]
+    [InlineData("a.json", "{\n  \"a\": {\n    \"b\": 1\n  }\n}\n", "json", "detect", false, 2)]
+    [InlineData("empty.cs", "", "cs", "detect", false, 4)]
+    [InlineData("a.ts", "let a = 1;\n", "ts", "tab", true, 4)]
+    [InlineData("a.ts", "let a = 1;\n", "ts", "2", false, 2)]
+    [InlineData("tabs.cs", "class A\n{\n\tint x;\n\tint y;\n}\n", "cs", "detect", true, 4)]
+    public void Editor_indent_follows_the_file_and_the_setting(string fileName, string text, string? language, string setting, bool useTabs, int size)
+    {
+        var indent = FilesPageViewModel.EditorIndent(text, language, fileName, setting);
+
+        Assert.Equal((useTabs, size), indent);
+    }
 }
