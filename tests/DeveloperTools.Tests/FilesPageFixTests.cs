@@ -198,4 +198,90 @@ public class FilesPageFixTests : IDisposable
         Assert.True(vm.HasConflict);
         Assert.Null(vm.NoticeLine);
     });
+
+    // ---------------------------------------------------------------- I3: our own save is not an outside change
+
+    [Fact]
+    public void Typing_right_after_a_save_is_not_a_conflict() => SingleThread.Run(async () =>
+    {
+        var vm = NewVm();
+        var path = WriteFile("a.txt", "one");
+        await vm.OpenFileAsync(path);
+        vm.ApplyEdit(new TextEdit(0, 3, "two"));
+        Assert.True(await vm.SaveAsync());
+        vm.ApplyEdit(new TextEdit(3, 0, "!")); // typed before the watcher got to read the file
+
+        await vm.OnFileChangedOnDisk();
+
+        Assert.False(vm.HasConflict);
+        Assert.Null(vm.Notice);
+        Assert.Equal("two!", vm.Document.Text);
+        Assert.True(vm.IsDirty);
+    });
+
+    [Fact]
+    public void A_real_outside_change_after_a_save_still_conflicts() => SingleThread.Run(async () =>
+    {
+        var vm = NewVm();
+        var path = WriteFile("a.txt", "one");
+        await vm.OpenFileAsync(path);
+        vm.ApplyEdit(new TextEdit(0, 3, "two"));
+        Assert.True(await vm.SaveAsync());
+        File.WriteAllText(path, "outside");
+        vm.ApplyEdit(new TextEdit(3, 0, "!"));
+
+        await vm.OnFileChangedOnDisk();
+
+        Assert.True(vm.HasConflict);
+    });
+
+    [Fact]
+    public void A_real_outside_change_after_a_save_reloads_when_clean() => SingleThread.Run(async () =>
+    {
+        var vm = NewVm();
+        var path = WriteFile("a.txt", "one");
+        await vm.OpenFileAsync(path);
+        vm.ApplyEdit(new TextEdit(0, 3, "two"));
+        Assert.True(await vm.SaveAsync());
+        File.WriteAllText(path, "outside");
+
+        await vm.OnFileChangedOnDisk();
+
+        Assert.Equal("outside", vm.Document.Text);
+        Assert.Contains("Reloaded", vm.StatusMessage);
+    });
+
+    [Fact]
+    public void Saving_that_flips_the_majority_line_ending_does_not_reload() => SingleThread.Run(async () =>
+    {
+        var vm = NewVm();
+        var path = WriteFile("a.txt", "a\r\nb\r\nc\n"); // CRLF is the majority
+        await vm.OpenFileAsync(path);
+        Assert.Equal("\r\n", vm.Format!.LineEnding);
+        vm.ApplyEdit(new TextEdit(1, 2, "\n")); // now LF is the majority
+        Assert.True(await vm.SaveAsync());
+
+        await vm.OnFileChangedOnDisk();
+
+        Assert.False(vm.HasConflict);
+        Assert.DoesNotContain("Reloaded", vm.StatusMessage);
+        Assert.Equal("a\nb\r\nc\n", vm.Document.Text);
+    });
+
+    [Fact]
+    public void Identical_text_in_a_different_line_ending_majority_is_not_a_change() => SingleThread.Run(async () =>
+    {
+        var vm = NewVm();
+        var path = WriteFile("a.txt", "a\r\nb\r\nc\n");
+        await vm.OpenFileAsync(path);
+        vm.ApplyEdit(new TextEdit(1, 2, "\n"));
+        Assert.True(await vm.SaveAsync()); // Format still says CRLF, the text is LF-majority now
+        await vm.OnFileChangedOnDisk();
+        vm.StatusMessage = null;
+        File.WriteAllBytes(path, [0xEF, 0xBB, 0xBF, .. "a\nb\r\nc\n"u8]); // same text, but a BOM is a real change
+
+        await vm.OnFileChangedOnDisk();
+
+        Assert.Contains("Reloaded", vm.StatusMessage);
+    });
 }

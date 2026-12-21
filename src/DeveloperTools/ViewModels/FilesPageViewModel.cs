@@ -47,6 +47,12 @@ public partial class FilesPageViewModel : PageViewModel
     /// <summary>The notice that belongs to the open file itself (binary, read-only), restored when an outside-change notice goes away.</summary>
     private string? _fileNotice;
 
+    /// <summary>Length and SHA-256 of the bytes this page last read from, or wrote to, the open file: our own saves echo back as change events.</summary>
+    private string? _diskSignature;
+
+    /// <summary>The "deleted or moved" notice is showing, so a file coming back unchanged can clear it.</summary>
+    private bool _deletedNoticeShown;
+
     public FilesPageViewModel(SettingsService settings, IDialogService dialogs, ExternalFormatters? external = null)
     {
         _settings = settings;
@@ -502,6 +508,7 @@ public partial class FilesPageViewModel : PageViewModel
                 await SaveAs();
                 return !IsDirty;
             }
+            _diskSignature = SignatureOf(bytes);
             IsDirty = false;
             ClearOutsideNotice();
             StatusMessage = Loc.F("Saved {0}", DateTime.Now.ToString("HH:mm:ss"));
@@ -572,6 +579,7 @@ public partial class FilesPageViewModel : PageViewModel
             {
                 _handles[path] = file;
                 await File.WriteAllBytesAsync(path, bytes);
+                _diskSignature = SignatureOf(bytes);
                 IsDirty = false;
             }
             StatusMessage = Loc.F("Saved {0}", file.Name);
@@ -623,6 +631,7 @@ public partial class FilesPageViewModel : PageViewModel
         if (!File.Exists(path))
         {
             HasConflict = false;
+            _deletedNoticeShown = true;
             Notice = Loc.T("This file was deleted or moved outside the app. Save to write it back.");
             return;
         }
@@ -641,9 +650,12 @@ public partial class FilesPageViewModel : PageViewModel
 
         if (path != CurrentFilePath)
             return;
-        if (ShowsSameContent(file))
+        if (file.Signature == _diskSignature || ShowsSameContent(file))
         {
-            ClearOutsideNotice();
+            // Nothing differs from what this page last read or wrote (typically our own save echoing back). A prompt
+            // about an outside change that has since been undone goes away; anything else is left alone.
+            if (HasConflict || _deletedNoticeShown)
+                ClearOutsideNotice();
             return;
         }
 
@@ -681,6 +693,7 @@ public partial class FilesPageViewModel : PageViewModel
     private void ClearOutsideNotice()
     {
         HasConflict = false;
+        _deletedNoticeShown = false;
         ResetActionNotice();
         Notice = _fileNotice;
     }
@@ -714,7 +727,8 @@ public partial class FilesPageViewModel : PageViewModel
     }
 
     private bool ShowsSameContent(LoadedFile file) => file.Text is { } decoded
-        ? Format is not null && decoded.Format == Format && decoded.Text == Document.Text
+        ? Format is not null && decoded.Format.HasBom == Format.HasBom
+            && decoded.Format.Encoding.CodePage == Format.Encoding.CodePage && decoded.Text == Document.Text
         : file.Image is { } image && ImageBytes is { } shown && image.AsSpan().SequenceEqual(shown);
 
     // ---------------------------------------------------------------- file operations
@@ -872,7 +886,10 @@ public partial class FilesPageViewModel : PageViewModel
     // ---------------------------------------------------------------- loading helpers
 
     /// <summary>What was read from disk: an image, a binary file, or decoded text.</summary>
-    private sealed record LoadedFile(string Path, long Size, FileKind Kind, byte[]? Image, DecodedText? Text);
+    private sealed record LoadedFile(string Path, long Size, FileKind Kind, byte[]? Image, DecodedText? Text, string Signature);
+
+    private static string SignatureOf(byte[] bytes) =>
+        bytes.Length + ":" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
 
     /// <summary>Reads and decodes on a background thread; the caller's context resumes afterwards.</summary>
     private Task<LoadedFile> ReadAsync(string path)
@@ -888,12 +905,13 @@ public partial class FilesPageViewModel : PageViewModel
                 bytes = memory.ToArray();
             }
 
+            var signature = SignatureOf(bytes);
             var kind = FileKinds.KindOf(path);
             if (kind == FileKind.Image)
-                return new LoadedFile(path, bytes.Length, kind, bytes, null);
+                return new LoadedFile(path, bytes.Length, kind, bytes, null, signature);
             if (TextFileCodec.LooksBinary(bytes))
-                return new LoadedFile(path, bytes.Length, kind, null, null);
-            return new LoadedFile(path, bytes.Length, kind, null, TextFileCodec.Decode(bytes, codePage));
+                return new LoadedFile(path, bytes.Length, kind, null, null, signature);
+            return new LoadedFile(path, bytes.Length, kind, null, TextFileCodec.Decode(bytes, codePage), signature);
         });
     }
 
@@ -912,6 +930,7 @@ public partial class FilesPageViewModel : PageViewModel
             Document.UndoStack.ClearAll();
         }
         _suppressDirty = false;
+        _diskSignature = file.Signature;
 
         var isBinary = file.Kind != FileKind.Image && file.Text is null;
         CurrentFilePath = file.Path;
@@ -956,6 +975,7 @@ public partial class FilesPageViewModel : PageViewModel
         PreviewSuppressed = false;
         IsDirty = false;
         _fileNotice = null;
+        _diskSignature = null;
         ClearOutsideNotice();
         StatusText = "";
 
