@@ -859,4 +859,58 @@ public class CFamilyFormatterTests
     [InlineData("a.jsx"), InlineData("a.tsx"), InlineData("a.py")]
     public void Jsx_tsx_and_others_have_no_c_family_formatter(string path) =>
         Assert.Null(Formatters.BuiltInFor(FileKinds.LanguageOf(path), FileKinds.KindOf(path)));
+
+    // ---- Braceless if / else nesting (final review I5) ----
+
+    [Fact]
+    public void Nested_braceless_else_binds_to_the_inner_if()
+    {
+        const string code = "void M()\n{\n    if (a)\n        if (b)\n            X();\n        else\n            Y();\n}\n";
+        Assert.Equal(code, F(code, CLanguage.CSharp));
+    }
+
+    [Fact]
+    public void Nested_braceless_else_is_moved_to_the_inner_if()
+    {
+        const string wrong = "void M()\n{\n    if (a)\n        if (b)\n            X();\n    else\n        Y();\n}\n";
+        const string right = "void M()\n{\n    if (a)\n        if (b)\n            X();\n        else\n            Y();\n}\n";
+        Assert.Equal(right, F(wrong, CLanguage.CSharp));
+    }
+
+    [Fact]
+    public void Nested_braceless_else_in_the_top_level_example_is_unchanged()
+    {
+        const string code = "if (a)\n    if (b)\n        X();\n    else\n        Y();\n";
+        Assert.Equal(code, F(code, CLanguage.C));
+    }
+
+    [Fact]
+    public void Braceless_for_if_else_if_chain_is_unchanged()
+    {
+        const string code = "void M()\n{\n    for (var k = 0; k < n; k++)\n        if (t[k].IsPunct('('))\n            depth++;\n        else if (t[k].IsPunct(')'))\n            depth = Math.Max(0, depth - 1);\n}\n";
+        Assert.Equal(code, F(code, CLanguage.CSharp));
+    }
+
+    [Fact]
+    public void Else_of_the_outer_braceless_if_after_a_nested_pair_stays_at_the_outer_level()
+    {
+        const string code = "void M()\n{\n    if (a)\n        if (b)\n            X();\n        else\n            Y();\n    else\n        Z();\n}\n";
+        Assert.Equal(code, F(code, CLanguage.CSharp));
+    }
+
+    [Fact]
+    public void Braceless_else_chain_inside_a_braceless_while_is_unchanged()
+    {
+        const string code = "void M()\n{\n    while (c)\n        if (a)\n            X();\n        else if (b)\n            Y();\n        else\n            Z();\n}\n";
+        Assert.Equal(code, F(code, CLanguage.CSharp));
+    }
+
+    [Fact]
+    public void Nested_blocks_under_a_braceless_if_keep_their_else_at_the_inner_level()
+    {
+        const string allman = "void M()\n{\n    if (a)\n        if (b)\n        {\n            X();\n        }\n        else\n        {\n            Y();\n        }\n}\n";
+        const string kr = "void M()\n{\n    if (a)\n        if (b) {\n            X();\n        } else {\n            Y();\n        }\n}\n";
+        Assert.Equal(allman, F(allman, CLanguage.CSharp));
+        Assert.Equal(kr, F(kr, CLanguage.CSharp));
+    }
 }

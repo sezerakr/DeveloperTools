@@ -88,6 +88,13 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
         private int _subExpression = -1, _subExpressionOf = -2;
         private int _prevCode = -1;
 
+        /// <summary>The code line before each code line (its header, for a brace or body that starts a line).</summary>
+        private readonly int[] _prevOf;
+        /// <summary>The braceless header line (<c>if (…)</c>, <c>else</c>, <c>for (…)</c>) each line is the body of, or -1.</summary>
+        private readonly int[] _bodyOf;
+        /// <summary>An <c>if</c> that an <c>else</c> already belongs to.</summary>
+        private readonly bool[] _elseBound;
+
         public Reindenter(string src, IReadOnlyList<CToken> tokens, CLanguage lang, string unit)
         {
             _src = src;
@@ -119,6 +126,9 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
             _opened = new bool[n];
             _label = new bool[n];
             _listItem = new bool[n];
+            _prevOf = Filled(n);
+            _bodyOf = Filled(n);
+            _elseBound = new bool[n];
         }
 
         private static int[] Filled(int n)
@@ -340,10 +350,27 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
             _parenContext[k] = InParens;
             var first = _firstSig[k];
             var p = _prevCode;
+            _prevOf[k] = p >= 0 ? Anchor(p) : -1;
 
             // A line starting with a closer takes the level of the line that opened it.
             if (_tokens[first].Kind == CTokenKind.Close || ClosesGeneric(first))
+            {
+                if (IsClose(first, '}') && Word(NextSig(first)) == "else")
+                    BindElse(k, ElseTargetOfBlock(first));
                 return ctx!.OpenerIndent;
+            }
+
+            // `else` belongs to the innermost braceless `if` still waiting for one (C semantics), whatever the indent above it.
+            if (Word(first) == "else" && p >= 0 && !InParens && ctx is not { Tolerant: true })
+            {
+                var target = ElseTarget(p);
+                if (target >= 0)
+                {
+                    BindElse(k, target);
+                    _statement = k;
+                    return _new[target];
+                }
+            }
 
             // A brace starting a line belongs to the line before it (Allman style, lambda bodies, `= [` collections).
             if ((IsOpen(first, '{') || IsOpen(first, '[')) && p >= 0 && !EndsAStatementOrList(p))
@@ -429,6 +456,7 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
                 _statement = k;
                 // Stacked C# usings share one level.
                 header = Anchor(header);
+                _bodyOf[k] = header;
                 return headerKeyword == "using" && Keyword(first) == "using" ? _new[header] : _new[header] + _unit;
             }
 
@@ -750,6 +778,63 @@ public sealed class CFamilyFormatter(CLanguage lang) : IFormatter
                 return false;
             var next = Text(NextSig(first));
             return (next.StartsWith(':') && !next.StartsWith("::")) || next.StartsWith("->");
+        }
+
+        /// <summary>
+        /// The <c>if</c> line an <c>else</c> after code line <paramref name="p"/> belongs to: walking out from the statement that
+        /// just ended through the braceless headers around it, the first <c>if</c> that has no <c>else</c> yet. -1 when the
+        /// structure is not one of those (the line then keeps the level the other rules give it).
+        /// </summary>
+        private int ElseTarget(int p)
+        {
+            for (var cur = p; cur >= 0;)
+            {
+                var head = HeadOf(cur);
+                if (head < 0)
+                    return -1;
+                if (HeadKeyword(head) == "if" && !_elseBound[head])
+                    return head;
+                cur = _bodyOf[head];
+            }
+            return -1;
+        }
+
+        /// <summary>The line a statement that ended on <paramref name="line"/> started on (a block's opener, or the header before a brace that starts a line), or -1.</summary>
+        private int HeadOf(int line)
+        {
+            var last = _lastSig[line];
+            if (!IsClose(last, '}'))
+                return line;
+            return ElseTargetOfBlock(last);
+        }
+
+        /// <summary>For the <c>}</c> token: the line whose construct the block belongs to (its header when the brace starts a line).</summary>
+        private int ElseTargetOfBlock(int close)
+        {
+            var open = _match[close];
+            if (open < 0)
+                return -1;
+            var line = _tokenLine[open];
+            return _firstSig[line] == open ? _prevOf[line] : line;
+        }
+
+        /// <summary>The first word of the line's statement, past a leading <c>} else</c> or <c>else</c> (<c>"if"</c> for <c>else if (…)</c>).</summary>
+        private string? HeadKeyword(int line)
+        {
+            var t = _firstSig[line];
+            if (IsClose(t, '}'))
+                t = NextSig(t);
+            if (Word(t) == "else")
+                t = NextSig(t);
+            return Word(t);
+        }
+
+        private void BindElse(int elseLine, int target)
+        {
+            if (target < 0 || HeadKeyword(target) != "if" || _elseBound[target])
+                return;
+            _elseBound[target] = true;
+            _bodyOf[elseLine] = _bodyOf[target];
         }
 
         /// <summary>The previous code line is <c>if (…)</c>, <c>else</c>, <c>for (…)</c> … without a brace: the current line is its single statement.</summary>
