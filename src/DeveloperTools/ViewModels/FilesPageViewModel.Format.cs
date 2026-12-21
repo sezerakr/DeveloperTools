@@ -177,26 +177,49 @@ public partial class FilesPageViewModel
 
     private static string NormalizePath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
-    /// <summary>The explorer root that contains the file, else the file's own folder.</summary>
-    internal static string TrustScopeFor(string filePath, IEnumerable<string> roots)
+    /// <summary>Settings can be edited by hand: an entry that is not a valid path is skipped (null) instead of throwing.</summary>
+    private static string? TryNormalizePath(string path)
+    {
+        try { return NormalizePath(path); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
+
+    /// <summary>
+    /// The folder trust is asked about and stored for: the explorer root that contains the file, else the file's own
+    /// folder. A project-local tool whose <c>node_modules</c> lies above that (<paramref name="toolFolder"/>, the folder
+    /// holding it) would run code from outside the folder the user trusts, so that folder is the scope instead.
+    /// </summary>
+    internal static string TrustScopeFor(string filePath, IEnumerable<string> roots, string? toolFolder = null)
     {
         var file = NormalizePath(filePath);
         string? best = null;
-        foreach (var root in roots.Select(NormalizePath))
+        foreach (var root in roots.Select(TryNormalizePath).OfType<string>())
         {
             if (file.StartsWith(root + Path.DirectorySeparatorChar, PathComparison) && (best is null || root.Length > best.Length))
                 best = root;
         }
-        return best ?? Path.GetDirectoryName(file) ?? file;
+        var scope = best ?? Path.GetDirectoryName(file) ?? file;
+
+        if (toolFolder is not null && TryNormalizePath(toolFolder) is { } tool
+            && !string.Equals(tool, scope, PathComparison)
+            && !tool.StartsWith(scope + Path.DirectorySeparatorChar, PathComparison)
+            && file.StartsWith(tool + Path.DirectorySeparatorChar, PathComparison))
+            return tool;
+        return scope;
     }
 
-    private static bool ListHas(List<string> list, string scope) => list.Any(f => string.Equals(NormalizePath(f), scope, PathComparison));
+    private string TrustScope(string filePath, FoundTool tool) =>
+        TrustScopeFor(filePath, _settings.Current.FileFolders, tool.ProjectFolder);
+
+    private static bool ListHas(List<string> list, string scope) =>
+        list.Any(f => string.Equals(TryNormalizePath(f), scope, PathComparison));
 
     private void ForgetTrust(string folder)
     {
-        var scope = NormalizePath(folder);
-        _settings.Current.TrustedFormatFolders.RemoveAll(f => string.Equals(NormalizePath(f), scope, PathComparison));
-        _settings.Current.UntrustedFormatFolders.RemoveAll(f => string.Equals(NormalizePath(f), scope, PathComparison));
+        if (TryNormalizePath(folder) is not { } scope)
+            return;
+        _settings.Current.TrustedFormatFolders.RemoveAll(f => string.Equals(TryNormalizePath(f), scope, PathComparison));
+        _settings.Current.UntrustedFormatFolders.RemoveAll(f => string.Equals(TryNormalizePath(f), scope, PathComparison));
     }
 
     // ---------------------------------------------------------------- which formatter
@@ -213,7 +236,7 @@ public partial class FilesPageViewModel
             var language = Language;
             var kind = Kind;
             if (UseExternalFormatters && _external is not null && await _external.ForFileAsync(path) is { } tool
-                && !ListHas(_settings.Current.UntrustedFormatFolders, TrustScopeFor(path, _settings.Current.FileFolders)))
+                && !ListHas(_settings.Current.UntrustedFormatFolders, TrustScope(path, tool)))
                 name = tool.Name;
             name ??= Formatters.BuiltInFor(language, kind) is not null ? Loc.T("built-in") : null;
         }
@@ -337,7 +360,7 @@ public partial class FilesPageViewModel
         if (tool is null)
             return null;
 
-        var scope = TrustScopeFor(path, _settings.Current.FileFolders);
+        var scope = TrustScope(path, tool);
         if (ListHas(_settings.Current.UntrustedFormatFolders, scope))
             return null;
         if (ListHas(_settings.Current.TrustedFormatFolders, scope))
@@ -345,8 +368,9 @@ public partial class FilesPageViewModel
 
         var answer = await _dialogs.ChooseAsync(
             Loc.T("Trust this folder?"),
-            Loc.T("Formatting here may run code from this folder (for example Prettier config files and plugins). Trust this folder?"),
-            Loc.T("Trust"), Loc.T("Use built-in only"));
+            Loc.F("Formatting here may run code from this folder (for example Prettier config files and plugins):\n{0}\nTrust this folder?", scope),
+            [Loc.T("Trust"), Loc.T("Use built-in only")],
+            defaultButton: 1); // Enter must never grant trust
         if (answer == 0)
         {
             _settings.Current.TrustedFormatFolders.Add(scope);

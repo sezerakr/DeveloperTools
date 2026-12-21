@@ -547,7 +547,6 @@
   "This file is too large to format in the browser": "Bu dosya tarayıcıda biçimlendirilemeyecek kadar büyük",
   "Formatting stopped: it would have changed more than whitespace": "Biçimlendirme durduruldu: boşluktan fazlasını değiştirecekti",
   "Trust this folder?": "Bu klasöre güvenilsin mi?",
-  "Formatting here may run code from this folder (for example Prettier config files and plugins). Trust this folder?": "Burada biçimlendirmek bu klasördeki kodu çalıştırabilir (örneğin Prettier yapılandırma dosyaları ve eklentileri). Bu klasöre güvenilsin mi?",
   "Trust": "Güven",
   "Use built-in only": "Yalnızca yerleşik olanı kullan",
   "Format document": "Belgeyi biçimlendir",
@@ -595,5 +594,6 @@
   "This file's encoding ({0}) can't store “{1}” (line {2}). Nothing was saved.": "Bu dosyanın kodlaması ({0}) “{1}” karakterini (satır {2}) saklayamıyor. Hiçbir şey kaydedilmedi.",
   "Saved as UTF-8: the file's encoding changed from {0}.": "UTF-8 olarak kaydedildi: dosyanın kodlaması {0} idi, değişti.",
   "Save as UTF-8": "UTF-8 olarak kaydet",
-  "Write the file as UTF-8 so every character is kept": "Her karakter korunsun diye dosyayı UTF-8 olarak yaz"
+  "Write the file as UTF-8 so every character is kept": "Her karakter korunsun diye dosyayı UTF-8 olarak yaz",
+  "Formatting here may run code from this folder (for example Prettier config files and plugins):\n{0}\nTrust this folder?": "Burada biçimlendirmek bu klasördeki kodu çalıştırabilir (örneğin Prettier yapılandırma dosyaları ve eklentileri):\n{0}\nBu klasöre güvenilsin mi?"
 }

@@ -13,7 +13,8 @@ public sealed record DialogOptions(
     bool HasInput = false,
     string? InitialInput = null,
     Func<string, string?>? Validate = null,
-    string[]? Choices = null);
+    string[]? Choices = null,
+    int DefaultChoice = 0);
 
 public sealed record DialogResult(string Button, string? Input);
 
@@ -49,14 +50,16 @@ public partial class DialogView : UserControl
 
         if (options.Choices is { Length: > 0 } choices)
         {
-            // N buttons: the first is the default; each reports its index ("choice:0", "choice:1", ...).
+            // N buttons: one is the default (the first unless the caller says otherwise) and gets the focus and the
+            // accent colour, so Enter presses it; each reports its index ("choice:0", "choice:1", ...).
             PrimaryButton.IsVisible = false;
+            var defaultIndex = options.DefaultChoice >= 0 && options.DefaultChoice < choices.Length ? options.DefaultChoice : 0;
             for (var i = 0; i < choices.Length; i++)
             {
                 var index = i;
                 var button = new Button { Content = choices[i] };
                 button.Classes.Add("btn");
-                if (i == 0)
+                if (i == defaultIndex)
                     button.Classes.Add("primary");
                 button.Click += (_, _) => _close(new DialogResult("choice:" + index, null));
                 ButtonRow.Children.Add(button);
@@ -91,7 +94,7 @@ public partial class DialogView : UserControl
         }
         else if (_choiceButtons.Count > 0)
         {
-            _choiceButtons[0].Focus();
+            _choiceButtons[Math.Min(Math.Max(_options.DefaultChoice, 0), _choiceButtons.Count - 1)].Focus();
         }
         else
         {

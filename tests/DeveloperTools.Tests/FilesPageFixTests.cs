@@ -303,4 +303,70 @@ public class FilesPageFixTests : IDisposable
 
         Assert.Equal((useTabs, size), indent);
     }
+
+    // ---------------------------------------------------------------- I6: the trust question names the folder it is about
+
+    static ToolEnvironment LocalPrettierEnv(string project, string bin) => new(bin, ".EXE;.CMD", @"C:\home", true, p =>
+        p.Equals(Path.Combine(project, "node_modules", ".bin", "prettier.cmd"), StringComparison.OrdinalIgnoreCase)
+        || p.Equals(Path.Combine(project, "node_modules", "prettier", "bin", "prettier.cjs"), StringComparison.OrdinalIgnoreCase)
+        || p.Equals(Path.Combine(bin, "node.exe"), StringComparison.OrdinalIgnoreCase));
+
+    sealed class EchoRunner : IProcessRunner
+    {
+        public Task<ProcessResult> RunAsync(string exe, IReadOnlyList<string> args, string workingDirectory,
+            string? stdin, TimeSpan timeout, CancellationToken ct = default) =>
+            Task.FromResult(new ProcessResult(0, stdin ?? "", "", false));
+    }
+
+    [Fact]
+    public void Trust_scope_moves_up_to_a_node_modules_folder_above_the_explorer_root()
+    {
+        var project = Path.Combine(_dir, "project");
+        var root = Path.Combine(project, "packages", "web");
+        var file = Path.Combine(root, "src", "a.css");
+
+        Assert.Equal(root, FilesPageViewModel.TrustScopeFor(file, [root]));
+        Assert.Equal(project, FilesPageViewModel.TrustScopeFor(file, [root], project)); // node_modules above the root
+        Assert.Equal(root, FilesPageViewModel.TrustScopeFor(file, [root], root)); // at the root
+        Assert.Equal(root, FilesPageViewModel.TrustScopeFor(file, [root], Path.Combine(root, "src"))); // below the root
+    }
+
+    [Fact]
+    public void Trust_prompt_names_the_folder_defaults_to_built_in_and_scopes_to_the_prettier_project() => SingleThread.Run(async () =>
+    {
+        var project = Path.Combine(_dir, "project");
+        var root = Path.Combine(project, "web");
+        var bin = Path.Combine(_dir, "bin");
+        var file = WriteFile(Path.Combine("project", "web", "a.css"), "a{}\n");
+        _settings.Current.FileFolders.Add(root);
+        _dialogs.ChooseAnswers.Enqueue(0);
+        var vm = new FilesPageViewModel(_settings, _dialogs, new ExternalFormatters(new EchoRunner(), LocalPrettierEnv(project, bin)));
+        await vm.OpenFileAsync(file);
+        await vm.RefreshFormatterAsync();
+
+        await vm.FormatDocumentAsync();
+
+        Assert.Equal(1, _dialogs.ChooseAsked);
+        Assert.Contains(project, _dialogs.ChooseMessage);
+        Assert.Equal(1, _dialogs.ChooseDefault); // "Use built-in only": Enter never grants trust
+        Assert.Equal([project], _settings.Current.TrustedFormatFolders);
+    });
+
+    // ---------------------------------------------------------------- M3: hand-edited trust entries
+
+    [Fact]
+    public void Corrupt_trust_and_folder_entries_are_skipped() => SingleThread.Run(async () =>
+    {
+        Assert.Equal(_dir, FilesPageViewModel.TrustScopeFor(Path.Combine(_dir, "a.cs"), ["bad\0root"]));
+        _settings.Current.TrustedFormatFolders.Add("bad\0trusted");
+        _settings.Current.UntrustedFormatFolders.Add("bad\0untrusted");
+        _settings.Current.FileFolders.Add("bad\0folder");
+        var vm = NewVm();
+        await vm.OpenFileAsync(WriteFile("a.cs", "class A\n{\nvoid M()\n{\n}\n}\n"));
+
+        await vm.RefreshFormatterAsync();
+        await vm.FormatDocumentAsync();
+
+        Assert.Contains("    void M()", vm.Document.Text);
+    });
 }

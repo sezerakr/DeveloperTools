@@ -41,9 +41,10 @@ public sealed class DialogService(Func<TopLevel?> topLevel, MainView view) : IDi
         return result?.Button == "primary";
     }
 
-    public async Task<int?> ChooseAsync(string title, string message, params string[] buttons)
+    public async Task<int?> ChooseAsync(string title, string message, string[] buttons, int defaultButton = 0)
     {
-        var result = await ShowAsync(new DialogOptions(title, message, buttons.Length > 0 ? buttons[0] : "OK", Choices: buttons));
+        var result = await ShowAsync(new DialogOptions(title, message, buttons.Length > 0 ? buttons[0] : "OK", Choices: buttons,
+            DefaultChoice: defaultButton));
         return result?.Button is { } b && b.StartsWith("choice:", StringComparison.Ordinal) && int.TryParse(b.AsSpan(7), out var i)
             ? i
             : null;

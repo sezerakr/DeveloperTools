@@ -24,7 +24,8 @@ public sealed record ToolEnvironment(string PathVariable, string PathExt, string
 }
 
 /// <summary>An installed formatter. <c>PrefixArgs</c> goes before the tool's own arguments (Prettier run through node).</summary>
-public sealed record FoundTool(string Name, string Executable, IReadOnlyList<string> PrefixArgs, string? Version);
+/// <param name="ProjectFolder">For a project-local tool (Prettier in a <c>node_modules</c> folder): the folder that contains that <c>node_modules</c>.</param>
+public sealed record FoundTool(string Name, string Executable, IReadOnlyList<string> PrefixArgs, string? Version, string? ProjectFolder = null);
 
 /// <summary>
 /// Finds installed formatter programs and runs them stdin to stdout. Detection only looks at files; the only
@@ -316,12 +317,12 @@ public sealed class ExternalFormatters(IProcessRunner runner, ToolEnvironment en
             if (env.IsWindows)
             {
                 var shim = ResolveShim(dirs, Join(bin, "prettier.cmd"), nodeModules);
-                if (shim is not null) return shim;
+                if (shim is not null) return shim with { ProjectFolder = dir };
             }
             else
             {
                 var path = Join(bin, "prettier");
-                if (env.FileExists(path)) return new FoundTool("Prettier", path, [], null);
+                if (env.FileExists(path)) return new FoundTool("Prettier", path, [], null, dir);
             }
         }
         return null;

@@ -19,8 +19,11 @@ public interface IDialogService
 
     Task<bool> ConfirmAsync(string title, string message, string confirmText, bool danger = false);
 
-    /// <summary>A dialog with one button per entry (plus Cancel). The index of the clicked button; null when dismissed.</summary>
-    Task<int?> ChooseAsync(string title, string message, params string[] buttons);
+    /// <summary>
+    /// A dialog with one button per entry (plus Cancel). The index of the clicked button; null when dismissed.
+    /// <paramref name="defaultButton"/> is the button that has the focus (so Enter presses it) and the accent colour.
+    /// </summary>
+    Task<int?> ChooseAsync(string title, string message, string[] buttons, int defaultButton = 0);
 
     /// <param name="validate">Returns an error message, or null when the input is valid.</param>
     Task<string?> PromptAsync(string title, string message, string initialValue, string confirmText,

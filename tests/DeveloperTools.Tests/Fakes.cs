@@ -26,9 +26,14 @@ sealed class ScriptedDialogs : IDialogService
     public Queue<int?> ChooseAnswers { get; } = new();
     public int ChooseAsked { get; private set; }
 
-    public Task<int?> ChooseAsync(string title, string message, params string[] buttons)
+    public string? ChooseMessage { get; private set; }
+    public int ChooseDefault { get; private set; }
+
+    public Task<int?> ChooseAsync(string title, string message, string[] buttons, int defaultButton = 0)
     {
         ChooseAsked++;
+        ChooseMessage = message;
+        ChooseDefault = defaultButton;
         return Task.FromResult(ChooseAnswers.Count > 0 ? ChooseAnswers.Dequeue() : null);
     }
 
