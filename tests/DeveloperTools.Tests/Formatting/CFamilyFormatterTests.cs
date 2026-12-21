@@ -499,39 +499,47 @@ public class CFamilyFormatterTests
         yield return (Dart, CLanguage.Dart, "  ");
     }
 
-    [Fact]
-    public void Unchanged_well_formatted_csharp()
+    // The samples are raw string literals, so their line endings follow the checkout (CRLF with
+    // core.autocrlf on Windows). F formats with "\n", so compare the LF form of each sample.
+    static void Unchanged(string code, CLanguage lang, string indent = "    ")
     {
-        Assert.Equal(CSharpFileScoped, F(CSharpFileScoped, CLanguage.CSharp));
-        Assert.Equal(CSharpBlockNamespace, F(CSharpBlockNamespace, CLanguage.CSharp));
+        var lf = code.ReplaceLineEndings("\n");
+        Assert.Equal(lf, F(lf, lang, indent));
     }
 
     [Fact]
-    public void Unchanged_well_formatted_cpp() => Assert.Equal(Cpp, F(Cpp, CLanguage.Cpp));
+    public void Unchanged_well_formatted_csharp()
+    {
+        Unchanged(CSharpFileScoped, CLanguage.CSharp);
+        Unchanged(CSharpBlockNamespace, CLanguage.CSharp);
+    }
 
     [Fact]
-    public void Unchanged_well_formatted_java() => Assert.Equal(Java, F(Java, CLanguage.Java));
+    public void Unchanged_well_formatted_cpp() => Unchanged(Cpp, CLanguage.Cpp);
 
     [Fact]
-    public void Unchanged_well_formatted_js() => Assert.Equal(JavaScript, F(JavaScript, CLanguage.JavaScript, "  "));
+    public void Unchanged_well_formatted_java() => Unchanged(Java, CLanguage.Java);
 
     [Fact]
-    public void Unchanged_well_formatted_ts() => Assert.Equal(TypeScript, F(TypeScript, CLanguage.TypeScript, "  "));
+    public void Unchanged_well_formatted_js() => Unchanged(JavaScript, CLanguage.JavaScript, "  ");
 
     [Fact]
-    public void Unchanged_well_formatted_kotlin() => Assert.Equal(Kotlin, F(Kotlin, CLanguage.Kotlin));
+    public void Unchanged_well_formatted_ts() => Unchanged(TypeScript, CLanguage.TypeScript, "  ");
 
     [Fact]
-    public void Unchanged_well_formatted_go() => Assert.Equal(Go, F(Go, CLanguage.Go, "\t"));
+    public void Unchanged_well_formatted_kotlin() => Unchanged(Kotlin, CLanguage.Kotlin);
 
     [Fact]
-    public void Unchanged_well_formatted_rust() => Assert.Equal(Rust, F(Rust, CLanguage.Rust));
+    public void Unchanged_well_formatted_go() => Unchanged(Go, CLanguage.Go, "\t");
 
     [Fact]
-    public void Unchanged_well_formatted_swift() => Assert.Equal(Swift, F(Swift, CLanguage.Swift));
+    public void Unchanged_well_formatted_rust() => Unchanged(Rust, CLanguage.Rust);
 
     [Fact]
-    public void Unchanged_well_formatted_dart() => Assert.Equal(Dart, F(Dart, CLanguage.Dart, "  "));
+    public void Unchanged_well_formatted_swift() => Unchanged(Swift, CLanguage.Swift);
+
+    [Fact]
+    public void Unchanged_well_formatted_dart() => Unchanged(Dart, CLanguage.Dart, "  ");
 
     // Constructs found in real code (this repo, libc++, compiler-rt, musl, npm packages) that must stay as written.
     public static IEnumerable<object[]> CommonVariants() =>
