@@ -120,4 +120,82 @@ public class FilesPageFixTests : IDisposable
 
         Assert.Equal("→Ж😀abc", File.ReadAllText(path));
     });
+
+    // ---------------------------------------------------------------- I2: a pending conflict outlives formatting
+
+    async Task<(FilesPageViewModel Vm, string Path, string ConflictNotice)> OpenInConflictAsync(string text, TextEdit edit)
+    {
+        var vm = NewVm();
+        var path = WriteFile("a.cs", text);
+        Assert.True(await vm.OpenFileAsync(path));
+        vm.ApplyEdit(edit);
+        File.WriteAllText(path, "// changed outside\n");
+        await vm.OnFileChangedOnDisk();
+        Assert.True(vm.HasConflict);
+        return (vm, path, vm.Notice!);
+    }
+
+    void AssertConflictStillOffered(FilesPageViewModel vm, string conflictNotice)
+    {
+        Assert.True(vm.HasConflict);
+        Assert.Equal(conflictNotice, vm.Notice);
+        Assert.Null(vm.NoticeLine);
+        Assert.False(vm.CanUseBuiltInInstead);
+    }
+
+    [Fact]
+    public void Format_success_keeps_the_conflict_notice() => SingleThread.Run(async () =>
+    {
+        var (vm, _, conflict) = await OpenInConflictAsync("class A\n{\nvoid M()\n{\nint x=1;\n}\n}\n", new TextEdit(6, 1, "B"));
+
+        await vm.FormatDocumentAsync();
+        AssertConflictStillOffered(vm, conflict);
+        Assert.Contains("    void M()", vm.Document.Text);
+
+        await vm.FormatDocumentAsync(); // already formatted now
+        AssertConflictStillOffered(vm, conflict);
+        Assert.Equal("Already formatted", vm.StatusMessage);
+    });
+
+    [Fact]
+    public void Format_error_keeps_the_conflict_notice() => SingleThread.Run(async () =>
+    {
+        var (vm, _, conflict) = await OpenInConflictAsync("class A { void M() { }\n}}\n", new TextEdit(6, 1, "B"));
+
+        await vm.FormatDocumentAsync();
+
+        AssertConflictStillOffered(vm, conflict);
+        Assert.False(string.IsNullOrEmpty(vm.StatusMessage));
+    });
+
+    [Fact]
+    public void Conflict_choice_still_decides_what_save_overwrites() => SingleThread.Run(async () =>
+    {
+        var (vm, path, _) = await OpenInConflictAsync("class A\n{\n}\n", new TextEdit(6, 1, "B"));
+        await vm.FormatDocumentAsync();
+
+        vm.KeepMineCommand.Execute(null);
+
+        Assert.False(vm.HasConflict);
+        Assert.Null(vm.Notice);
+        Assert.True(await vm.SaveAsync());
+        Assert.Equal("class B\n{\n}\n", File.ReadAllText(path));
+    });
+
+    [Fact]
+    public void Conflict_arriving_after_a_format_message_replaces_its_buttons() => SingleThread.Run(async () =>
+    {
+        var vm = NewVm();
+        var path = WriteFile("a.cs", "class A { void M() { }\n}}\n");
+        await vm.OpenFileAsync(path);
+        await vm.FormatDocumentAsync();
+        Assert.NotNull(vm.NoticeLine);
+        vm.ApplyEdit(new TextEdit(6, 1, "B"));
+        File.WriteAllText(path, "// changed outside\n");
+
+        await vm.OnFileChangedOnDisk();
+
+        Assert.True(vm.HasConflict);
+        Assert.Null(vm.NoticeLine);
+    });
 }

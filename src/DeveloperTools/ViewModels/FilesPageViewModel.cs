@@ -515,13 +515,9 @@ public partial class FilesPageViewModel : PageViewModel
     }
 
     /// <summary>Nothing is written: the file's encoding would replace a character with something else.</summary>
-    private void ShowCannotEncode(TextFormat format, Unencodable failure)
-    {
-        var message = Loc.F("This file's encoding ({0}) can't store “{1}” (line {2}). Nothing was saved.",
-            TextFileCodec.Describe(format), failure.Character, failure.Line);
-        Notice = message;
-        CanSaveAsUtf8 = true;
-    }
+    private void ShowCannotEncode(TextFormat format, Unencodable failure) =>
+        ShowActionNotice(Loc.F("This file's encoding ({0}) can't store “{1}” (line {2}). Nothing was saved.",
+            TextFileCodec.Describe(format), failure.Character, failure.Line), saveAsUtf8: true);
 
     /// <summary>Switches the open file to UTF-8 (no BOM) and saves it, so characters its old encoding cannot store are kept.</summary>
     [RelayCommand]
@@ -658,6 +654,7 @@ public partial class FilesPageViewModel : PageViewModel
             return;
         }
 
+        ResetActionNotice(); // its buttons would sit next to the Reload / Keep mine prompt
         HasConflict = true;
         Notice = Loc.T("This file was changed outside the app, and you have unsaved edits here.");
     }
@@ -684,8 +681,36 @@ public partial class FilesPageViewModel : PageViewModel
     private void ClearOutsideNotice()
     {
         HasConflict = false;
-        CanSaveAsUtf8 = false;
+        ResetActionNotice();
         Notice = _fileNotice;
+    }
+
+    /// <summary>
+    /// A message about something the user just did (format, save). It never replaces a pending Reload / Keep mine
+    /// prompt: while <see cref="HasConflict"/> is set the message goes to the status bar instead.
+    /// </summary>
+    private void ShowActionNotice(string message, int? line = null, int? column = null, bool saveAsUtf8 = false)
+    {
+        if (HasConflict)
+        {
+            StatusMessage = message;
+            return;
+        }
+        Notice = message;
+        NoticeLine = line;
+        NoticeColumn = column;
+        CanUseBuiltInInstead = false;
+        CanSaveAsUtf8 = saveAsUtf8;
+        _formatNoticeShown = true;
+    }
+
+    /// <summary>Forgets an action message and the buttons that belong to it (go to line, built-in formatter, save as UTF-8).</summary>
+    private void ResetActionNotice()
+    {
+        _formatNoticeShown = false;
+        NoticeLine = NoticeColumn = null;
+        CanUseBuiltInInstead = false;
+        CanSaveAsUtf8 = false;
     }
 
     private bool ShowsSameContent(LoadedFile file) => file.Text is { } decoded

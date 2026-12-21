@@ -285,7 +285,7 @@ public partial class FilesPageViewModel
         if (!result.IsOk)
         {
             ShowFormatNotice(result.Error ?? "", result.Line > 0 ? result.Line : null, result.Line > 0 ? result.Column : null);
-            CanUseBuiltInInstead = tool is not null && builtIn is not null;
+            CanUseBuiltInInstead = !HasConflict && tool is not null && builtIn is not null;
             return;
         }
 
@@ -301,11 +301,9 @@ public partial class FilesPageViewModel
             return;
         }
 
-        if (_formatNoticeShown)
+        if (_formatNoticeShown && !HasConflict)
             Notice = _fileNotice;
-        _formatNoticeShown = false;
-        NoticeLine = NoticeColumn = null;
-        CanUseBuiltInInstead = false;
+        ResetActionNotice();
         ApplyFormatted(text, result.Text!);
     }
 
@@ -343,14 +341,8 @@ public partial class FilesPageViewModel
         return null; // dismissed: nothing is remembered, the built-in formatter is used this once
     }
 
-    private void ShowFormatNotice(string message, int? line = null, int? column = null)
-    {
-        Notice = message;
-        NoticeLine = line;
-        NoticeColumn = column;
-        CanUseBuiltInInstead = false;
-        _formatNoticeShown = true;
-    }
+    private void ShowFormatNotice(string message, int? line = null, int? column = null) =>
+        ShowActionNotice(message, line, column);
 
     /// <summary>Replaces only the changed line hunks (back to front), inside one update so Undo takes it back in one step.</summary>
     private void ApplyFormatted(string oldText, string newText)
