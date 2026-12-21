@@ -194,13 +194,21 @@ public sealed class MarkdownPreview : UserControl
 
     private async void OnLinkClicked(string url)
     {
-        if (url.StartsWith('#'))
+        // async void: anything thrown here would end the app, so report it through the page instead.
+        try
         {
-            if (_renderer?.AnchorIndex.TryGetValue(url[1..], out var index) == true && index < _host.Children.Count)
-                _host.Children[index].BringIntoView();
-            return;
+            if (url.StartsWith('#'))
+            {
+                if (_renderer?.AnchorIndex.TryGetValue(url[1..], out var index) == true && index < _host.Children.Count)
+                    _host.Children[index].BringIntoView();
+                return;
+            }
+            await _vm.FollowLinkAsync(url);
         }
-        await _vm.FollowLinkAsync(url);
+        catch (Exception e)
+        {
+            _vm.ReportLinkFailure(e);
+        }
     }
 
     /// <summary>Tighter margins when the preview is narrow (split mode or a small window).</summary>

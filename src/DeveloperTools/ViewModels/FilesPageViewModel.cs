@@ -608,7 +608,16 @@ public partial class FilesPageViewModel : PageViewModel
         var target = url.Split('#', '?')[0];
         if (CurrentFileDirectory is not { } folder || target.Length == 0)
             return;
-        var path = Path.GetFullPath(Path.Combine(folder, Uri.UnescapeDataString(target)));
+        string path;
+        try
+        {
+            path = Path.GetFullPath(Path.Combine(folder, Uri.UnescapeDataString(target)));
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException or UriFormatException)
+        {
+            StatusMessage = Loc.T("This link can't be opened"); // e.g. [x](a%00b): not a path at all
+            return;
+        }
 
         if (File.Exists(path))
             await OpenFileAsync(path);
@@ -616,6 +625,13 @@ public partial class FilesPageViewModel : PageViewModel
             _dialogs.RevealInExplorer(path);
         else
             StatusMessage = Loc.F("Link target not found: {0}", target);
+    }
+
+    /// <summary>The link handler of the preview is async void, so a failure while following a link is reported here.</summary>
+    public void ReportLinkFailure(Exception e)
+    {
+        StatusMessage = Loc.F("Could not open the link: {0}", e.Message);
+        System.Diagnostics.Trace.WriteLine(e);
     }
 
     // ---------------------------------------------------------------- outside changes

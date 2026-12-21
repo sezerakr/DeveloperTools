@@ -369,4 +369,18 @@ public class FilesPageFixTests : IDisposable
 
         Assert.Contains("    void M()", vm.Document.Text);
     });
+
+    // ---------------------------------------------------------------- M1: a crafted link must not crash
+
+    [Fact]
+    public void Following_a_link_with_an_invalid_path_only_shows_a_message() => SingleThread.Run(async () =>
+    {
+        var vm = NewVm();
+        await vm.OpenFileAsync(WriteFile("a.md", "[x](a%00b)"));
+
+        await vm.FollowLinkAsync("a%00b");
+
+        Assert.Equal("This link can't be opened", vm.StatusMessage);
+        Assert.Equal("a.md", vm.CurrentFileName);
+    });
 }

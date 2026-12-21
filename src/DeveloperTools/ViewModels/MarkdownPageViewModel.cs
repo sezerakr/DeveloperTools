@@ -837,7 +837,16 @@ public partial class MarkdownPageViewModel : PageViewModel
         var target = url.Split('#', '?')[0];
         if (target.Length == 0)
             return;
-        var path = Path.GetFullPath(Path.Combine(CurrentFileDirectory, Uri.UnescapeDataString(target)));
+        string path;
+        try
+        {
+            path = Path.GetFullPath(Path.Combine(CurrentFileDirectory, Uri.UnescapeDataString(target)));
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException or UriFormatException)
+        {
+            StatusMessage = Loc.T("This link can't be opened"); // e.g. [x](a%00b): not a path at all
+            return;
+        }
 
         if (File.Exists(path) && MarkdownTree.IsMarkdown(path))
             await OpenFileAsync(path);

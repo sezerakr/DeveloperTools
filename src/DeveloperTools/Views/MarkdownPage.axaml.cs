@@ -12,6 +12,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using DeveloperTools.Localization;
 using DeveloperTools.Markdown;
 using DeveloperTools.Models;
 using DeveloperTools.ViewModels;
@@ -739,6 +740,13 @@ public partial class MarkdownPage : UserControl
             return;
         }
 
-        await _vm.FollowLinkAsync(url);
+        try
+        {
+            await _vm.FollowLinkAsync(url);
+        }
+        catch (Exception e)
+        {
+            _vm.StatusMessage = Loc.F("Could not open the link: {0}", e.Message); // async void: never let it end the app
+        }
     }
 }
