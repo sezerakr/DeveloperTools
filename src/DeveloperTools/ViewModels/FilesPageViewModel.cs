@@ -152,6 +152,10 @@ public partial class FilesPageViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(HasNotice))]
     private string? _notice;
 
+    /// <summary>The last save was refused because the file's encoding cannot store a character: offer "Save as UTF-8".</summary>
+    [ObservableProperty]
+    private bool _canSaveAsUtf8;
+
     /// <summary>The file changed on disk while there are unsaved edits: offer Reload / Keep mine.</summary>
     [ObservableProperty]
     private bool _hasConflict;
@@ -481,9 +485,13 @@ public partial class FilesPageViewModel : PageViewModel
     {
         if (CurrentFilePath is not { } path || Format is not { } format || IsReadOnly)
             return false;
+        if (!TextFileCodec.TryEncode(Document.Text, format, out var bytes, out var unencodable))
+        {
+            ShowCannotEncode(format, unencodable!);
+            return false;
+        }
         try
         {
-            var bytes = TextFileCodec.Encode(Document.Text, format);
             await File.WriteAllBytesAsync(path, bytes);
             if (_handles.TryGetValue(path, out var handle))
                 await StorageFiles.WriteBytesAsync(handle, bytes); // browser: back to the picked file
@@ -506,6 +514,37 @@ public partial class FilesPageViewModel : PageViewModel
         }
     }
 
+    /// <summary>Nothing is written: the file's encoding would replace a character with something else.</summary>
+    private void ShowCannotEncode(TextFormat format, Unencodable failure)
+    {
+        var message = Loc.F("This file's encoding ({0}) can't store “{1}” (line {2}). Nothing was saved.",
+            TextFileCodec.Describe(format), failure.Character, failure.Line);
+        Notice = message;
+        CanSaveAsUtf8 = true;
+    }
+
+    /// <summary>Switches the open file to UTF-8 (no BOM) and saves it, so characters its old encoding cannot store are kept.</summary>
+    [RelayCommand]
+    private async Task SaveAsUtf8()
+    {
+        if (CurrentFilePath is null || Format is not { } old || IsReadOnly)
+            return;
+        var was = TextFileCodec.Describe(old);
+        Format = TextFileCodec.AsUtf8(old);
+        StatusText = StatusFor(Format);
+        CanSaveAsUtf8 = false;
+        if (await SaveAsync())
+            StatusMessage = Loc.F("Saved as UTF-8: the file's encoding changed from {0}.", was);
+        else
+        {
+            Format = old; // nothing was written: the file is still in its old encoding
+            StatusText = StatusFor(old);
+        }
+    }
+
+    private string StatusFor(TextFormat format) =>
+        $"{KindName()} · {TextFileCodec.Describe(format)} · {(format.LineEnding == "\r\n" ? "CRLF" : "LF")}";
+
     private bool CanSaveAs() => HasDocument && Format is not null && !IsReadOnly;
 
     [RelayCommand(CanExecute = nameof(CanSaveAs))]
@@ -513,6 +552,11 @@ public partial class FilesPageViewModel : PageViewModel
     {
         if (CurrentFilePath is not { } path || Format is not { } format || IsReadOnly)
             return;
+        if (!TextFileCodec.TryEncode(Document.Text, format, out _, out var unencodable))
+        {
+            ShowCannotEncode(format, unencodable!);
+            return;
+        }
         var extension = Path.GetExtension(path).TrimStart('.');
         var file = await _dialogs.SaveFileAsync(Loc.T("Save file as"), CurrentFileName ?? "untitled.txt",
             extension.Length > 0 ? extension : "txt", KindName());
@@ -520,7 +564,7 @@ public partial class FilesPageViewModel : PageViewModel
             return;
         try
         {
-            var bytes = TextFileCodec.Encode(Document.Text, format);
+            var bytes = TextFileCodec.Encode(Document.Text, format); // checked above
             await StorageFiles.WriteBytesAsync(file, bytes);
             if (file.TryGetLocalPath() is { } local)
             {
@@ -640,6 +684,7 @@ public partial class FilesPageViewModel : PageViewModel
     private void ClearOutsideNotice()
     {
         HasConflict = false;
+        CanSaveAsUtf8 = false;
         Notice = _fileNotice;
     }
 
@@ -862,7 +907,7 @@ public partial class FilesPageViewModel : PageViewModel
         ClearOutsideNotice();
 
         StatusText = file.Text is { } decoded
-            ? $"{KindName()} · {TextFileCodec.Describe(decoded.Format)} · {(decoded.Format.LineEnding == "\r\n" ? "CRLF" : "LF")}"
+            ? StatusFor(decoded.Format)
             : $"{(isBinary ? Loc.T("Binary file") : KindName())} · {FormatSize(file.Size)}";
 
         OnPropertyChanged(nameof(ShowBrowserHint));

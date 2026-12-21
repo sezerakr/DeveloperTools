@@ -9,6 +9,9 @@ public sealed record TextFormat(Encoding Encoding, bool HasBom, string LineEndin
 
 public sealed record DecodedText(string Text, TextFormat Format);
 
+/// <summary>The first character a file's encoding cannot store, and the 1-based line it is on.</summary>
+public sealed record Unencodable(string Character, int Line);
+
 /// <summary>Decodes and encodes user files without changing encoding, BOM or line endings.</summary>
 public static class TextFileCodec
 {
@@ -100,6 +103,36 @@ public static class TextFileCodec
         body.CopyTo(result, preamble.Length);
         return result;
     }
+
+    /// <summary>
+    /// Like <see cref="Encode"/> but never substitutes: when the encoding cannot store a character, returns false and
+    /// names the first one. Decoding stays lenient; this is the guard for writing.
+    /// </summary>
+    public static bool TryEncode(string text, TextFormat format, out byte[] bytes, out Unencodable? failure)
+    {
+        var strict = (Encoding)format.Encoding.Clone();
+        strict.EncoderFallback = EncoderFallback.ExceptionFallback;
+        try
+        {
+            bytes = Encode(text, format with { Encoding = strict });
+            failure = null;
+            return true;
+        }
+        catch (EncoderFallbackException e)
+        {
+            var index = Math.Clamp(e.Index, 0, text.Length);
+            var line = 1;
+            for (var i = 0; i < index; i++)
+                if (text[i] == '\n') line++;
+            var character = e.IsUnknownSurrogate() ? new string([e.CharUnknownHigh, e.CharUnknownLow]) : e.CharUnknown.ToString();
+            bytes = [];
+            failure = new Unencodable(character, line);
+            return false;
+        }
+    }
+
+    /// <summary>The same text format but as UTF-8 without a BOM (what "Save as UTF-8" switches a legacy file to).</summary>
+    public static TextFormat AsUtf8(TextFormat format) => format with { Encoding = Utf8NoBom, HasBom = false };
 
     /// <summary>"\r\n" when CRLF is more common than bare LF, otherwise "\n".</summary>
     public static string DominantLineEnding(string text)

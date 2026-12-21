@@ -591,5 +591,9 @@
   "Add column right": "Sağına sütun ekle",
   "Delete column": "Sütunu sil",
   "This file has no rows.": "Bu dosyada satır yok.",
-  "Showing the first {0:N0} rows. Adding and deleting columns is off for a table cut off here.": "İlk {0:N0} satır gösteriliyor. Burada kesilen bir tabloda sütun ekleme ve silme kapalıdır."
+  "Showing the first {0:N0} rows. Adding and deleting columns is off for a table cut off here.": "İlk {0:N0} satır gösteriliyor. Burada kesilen bir tabloda sütun ekleme ve silme kapalıdır.",
+  "This file's encoding ({0}) can't store “{1}” (line {2}). Nothing was saved.": "Bu dosyanın kodlaması ({0}) “{1}” karakterini (satır {2}) saklayamıyor. Hiçbir şey kaydedilmedi.",
+  "Saved as UTF-8: the file's encoding changed from {0}.": "UTF-8 olarak kaydedildi: dosyanın kodlaması {0} idi, değişti.",
+  "Save as UTF-8": "UTF-8 olarak kaydet",
+  "Write the file as UTF-8 so every character is kept": "Her karakter korunsun diye dosyayı UTF-8 olarak yaz"
 }
