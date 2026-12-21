@@ -52,8 +52,9 @@ Explorer or delete it; changing the extension warns you first. In the browser yo
 
 Open a file or add a folder and browse it in an explorer, then read and edit the file with syntax highlighting.
 Markdown gets a live preview, JSON and JSONC an editable tree (comments are kept), CSV an editable table
-(`,` `;` and tab separated, and old Windows code pages such as Windows-1254 are saved back byte for byte), and images a preview.
-If a file changes on disk while it is open, you're asked whether to reload it.
+(`,` `;` and tab separated), and images a preview.
+Saving keeps the file's encoding, byte order mark and line endings, so text you didn't touch keeps its exact bytes (old Windows code pages such as Windows-1254 included). Characters the file's encoding can't store are refused with an offer to save the file as UTF-8 instead.
+If a file changes on disk while it is open, a file without unsaved edits reloads by itself; with unsaved edits you choose **Reload** or **Keep mine**.
 
 The **Format** menu (Shift+Alt+F) tidies the current file in one undoable step. Built-in formatters cover HTML, XML,
 JSON/JSONC, CSS/SCSS/LESS and SQL, plus a re-indenter for C-family languages. In the desktop app, tools you have
